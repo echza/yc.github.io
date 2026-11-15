@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Müzik Etiket Denetçisi
+Name[en]=Music Tag Auditor
+Comment=MusicBrainz Picard ile doğru etiketlenmemiş müzik dosyalarını bulur
+Comment[en]=Find music files not properly tagged with MusicBrainz Picard
+Exec=music-tag-auditor %f
+Icon=audio-x-generic
+Terminal=false
+Categories=AudioVideo;Audio;Utility;
+MimeType=inode/directory;
