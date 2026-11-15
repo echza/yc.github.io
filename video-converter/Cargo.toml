@@ -1,0 +1,13 @@
+[package]
+name = "video-converter"
+version = "0.1.0"
+edition = "2021"
+description = "GTK4 ile çok çekirdekli, toplu video dönüştürücü (ffmpeg arka ucu)"
+
+[dependencies]
+gtk = { package = "gtk4", version = "0.9", features = ["v4_10"] }
+async-channel = "2"
+
+[profile.release]
+opt-level = 3
+lto = true
