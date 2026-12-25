@@ -73,15 +73,28 @@ impl Source {
         Ok(done)
     }
 
-    /// Identifies the medium, so a saved session is not applied to another one.
-    pub fn fingerprint(&self) -> String {
-        let mut buf = vec![0; 1 << 20];
-        let mut h = Sha256::new();
-        for off in [0, self.size / 2, self.size.saturating_sub(1 << 20)] {
-            let n = self.read_at(off, &mut buf);
-            h.update(&buf[..n]);
-        }
-        crate::util::hex(&h.finalize())
+    /// Short hashes of samples spread over the medium; blank samples are empty.
+    pub fn fingerprint(&self) -> Vec<String> {
+        const N: u64 = 256;
+        let mut buf = [0; 4096];
+        (0..N)
+            .map(|i| {
+                let n = self.read_at(self.size / N * i / 4096 * 4096, &mut buf);
+                if buf[..n].iter().all(|&b| b == 0) {
+                    return String::new();
+                }
+                crate::util::hex(&Sha256::digest(&buf[..n])[..8])
+            })
+            .collect()
+    }
+
+    /// Whether this is the medium `saved` was taken from. A disk in use keeps
+    /// changing a little, so not every sample has to agree.
+    pub fn is_same_medium(&self, saved: &[String]) -> bool {
+        let now = self.fingerprint();
+        let pairs: Vec<_> = saved.iter().zip(&now).filter(|(a, _)| !a.is_empty()).collect();
+        let same = pairs.iter().filter(|(a, b)| a == b).count();
+        same * 4 >= pairs.len() * 3
     }
 }
 

@@ -199,6 +199,10 @@ def ext4_deleted(p):
         fill(m)
     with Mounted(p, False) as m:
         delete_all(m)
+        # New files take over inode numbers of deleted ones.
+        sh("sync", "-f", m)
+        for i in range(5):
+            open(f"{m}/new{i}", "w").close()
 
 
 # The first files' inodes share a block with those mkfs writes.

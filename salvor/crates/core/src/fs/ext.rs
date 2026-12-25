@@ -423,7 +423,7 @@ pub fn scan(src: &Source, sb: &Super, loose_dirs: &[u64], ctrl: &Ctrl) -> FsScan
 
     // Names from every directory block we can lay hands on.
     let mut live_names: HashMap<u32, (String, u32)> = HashMap::new();
-    let mut old_names: HashMap<u32, (String, u32)> = HashMap::new();
+    let mut former: HashMap<u32, Vec<(String, u32)>> = HashMap::new();
     // Folders known by number only, from their own `.` and `..` entries.
     let mut parents: HashMap<u32, u32> = HashMap::new();
     {
@@ -432,8 +432,11 @@ pub fn scan(src: &Source, sb: &Super, loose_dirs: &[u64], ctrl: &Ctrl) -> FsScan
                 if e.name == "." || e.name == ".." {
                     continue;
                 }
-                let map = if live && !e.deleted { &mut live_names } else { &mut old_names };
-                map.entry(e.ino).or_insert((e.name, dir));
+                if live && !e.deleted {
+                    live_names.entry(e.ino).or_insert((e.name, dir));
+                } else {
+                    former.entry(e.ino).or_default().push((e.name, dir));
+                }
             }
         };
         let mut dirs: Vec<(u32, &Inode, bool)> = Vec::new();
@@ -467,11 +470,17 @@ pub fn scan(src: &Source, sb: &Super, loose_dirs: &[u64], ctrl: &Ctrl) -> FsScan
             }
         }
     }
+    // Inode numbers are reused: a name still in use is not that of the deleted file.
+    let old_names: HashMap<u32, (String, u32)> = former
+        .into_iter()
+        .filter_map(|(ino, v)| Some((ino, v.into_iter().find(|n| live_names.get(&ino) != Some(n))?)))
+        .collect();
     let mut tree = Tree::default();
     for (dir, parent) in &parents {
         tree.dirs.insert(*dir as u64, (format!("Folder {dir}"), *parent as u64));
     }
-    for (ino, (name, parent)) in old_names.iter().chain(&live_names) {
+    let live_dirs = live_names.iter().filter(|(n, _)| inodes.get(n).is_some_and(|i| i.live && i.is_dir()));
+    for (ino, (name, parent)) in old_names.iter().chain(live_dirs) {
         tree.dirs.insert(*ino as u64, (name.clone(), *parent as u64));
     }
 

@@ -174,12 +174,16 @@ fn resume_equals_uninterrupted() {
     };
     assert_eq!(key(&whole), key(&last));
 
-    // Any change to the medium invalidates a saved session.
+    // A session tolerates small changes of a disk in use, but not another disk.
     let ses = tmp("session2");
     salvor_core::session::save(&ses, &src, &whole).unwrap();
     img[0] ^= 1;
     std::fs::write(&path, &img).unwrap();
-    assert!(salvor_core::session::load(&ses).unwrap().verify(&Source::open(&path).unwrap()).is_err());
+    let saved = salvor_core::session::load(&ses).unwrap();
+    saved.verify(&Source::open(&path).unwrap()).unwrap();
+    img.iter_mut().for_each(|b| *b ^= 1);
+    std::fs::write(&path, &img).unwrap();
+    assert!(saved.verify(&Source::open(&path).unwrap()).is_err());
     std::fs::remove_file(ses).unwrap();
     std::fs::remove_file(path).unwrap();
 }

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Salvor
+GenericName=File Recovery
+Comment=Recover deleted and formatted files
+Exec=salvor %f
+Icon=io.github.echza.Salvor
+Terminal=false
+Categories=GTK;System;Filesystem;
+Keywords=undelete;recover;restore;format;photo;disk;partition;
+MimeType=application/x-raw-disk-image;
+StartupNotify=true

@@ -15,7 +15,7 @@ pub struct Session {
     version: u32,
     pub source: PathBuf,
     pub source_size: u64,
-    fingerprint: String,
+    fingerprint: Vec<String>,
     pub result: ScanResult,
 }
 
@@ -25,7 +25,7 @@ pub fn save(path: &Path, src: &Source, result: &ScanResult) -> Result<()> {
         version: u32,
         source: &'a Path,
         source_size: u64,
-        fingerprint: String,
+        fingerprint: Vec<String>,
         result: &'a ScanResult,
     }
     // Written aside first: a full disk must not destroy the previous session.
@@ -48,10 +48,10 @@ pub fn load(path: &Path) -> Result<Session> {
 }
 
 impl Session {
-    /// Refuses to apply saved offsets to a different or changed medium.
+    /// Refuses to apply saved offsets to a different medium.
     pub fn verify(&self, src: &Source) -> Result<()> {
-        if src.size != self.source_size || src.fingerprint() != self.fingerprint {
-            bail!("{} is not the medium this session was made from, or it has changed since", src.path.display());
+        if src.size != self.source_size || !src.is_same_medium(&self.fingerprint) {
+            bail!("{} is not the medium this session was made from, or most of it has been overwritten since", src.path.display());
         }
         Ok(())
     }
