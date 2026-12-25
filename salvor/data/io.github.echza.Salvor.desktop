@@ -2,11 +2,14 @@
 Type=Application
 Name=Salvor
 GenericName=File Recovery
+GenericName[tr]=Dosya Kurtarma
 Comment=Recover deleted and formatted files
+Comment[tr]=Silinen ve biçimlendirilen dosyaları kurtarın
 Exec=salvor %f
 Icon=io.github.echza.Salvor
 Terminal=false
 Categories=GTK;System;Filesystem;
 Keywords=undelete;recover;restore;format;photo;disk;partition;
+Keywords[tr]=kurtarma;silinen;geri;biçim;fotoğraf;disk;bölüm;
 MimeType=application/x-raw-disk-image;
 StartupNotify=true

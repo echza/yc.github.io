@@ -4,6 +4,7 @@ use crate::{home, media, options, results};
 use adw::prelude::*;
 use gtk::{gio, glib};
 use salvor_core::device::Device;
+use salvor_core::i18n::tr;
 use salvor_core::model::Ctrl;
 use salvor_core::session::{self, Session};
 use salvor_core::source::Source;
@@ -83,17 +84,16 @@ impl Ui {
 
     pub fn error(&self, title: &str, e: &anyhow::Error) {
         let d = adw::AlertDialog::new(Some(title), Some(&format!("{e:#}")));
-        d.add_response("ok", "_Close");
+        d.add_response("ok", tr("_Close"));
         d.set_close_response("ok");
         d.present(Some(&self.window));
     }
 
     pub fn confirm_discard(&self, then: impl Fn() + 'static) {
-        let d = adw::AlertDialog::new(
-            Some("Discard Results?"),
-            Some("The files found so far have not been saved as a session. You would have to scan again."),
+        let d = adw::AlertDialog::new(Some(tr("Discard Results?")),
+            Some(tr("The files found so far have not been saved as a session. You would have to scan again.")),
         );
-        d.add_responses(&[("cancel", "_Cancel"), ("discard", "_Discard")]);
+        d.add_responses(&[("cancel", tr("_Cancel")), ("discard", tr("_Discard"))]);
         d.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
         d.set_close_response("cancel");
         d.connect_response(Some("discard"), move |_, _| then());
@@ -105,7 +105,7 @@ impl Ui {
             .application_name("Salvor")
             .application_icon(crate::APP_ID)
             .version(env!("CARGO_PKG_VERSION"))
-            .comments("Recovers deleted and formatted files. The scanned disk is only ever read.")
+            .comments(tr("Recovers deleted and formatted files. The scanned disk is only ever read."))
             .license_type(gtk::License::Gpl30)
             .build()
             .present(Some(&self.window));
@@ -155,14 +155,14 @@ impl Ui {
             match r {
                 Ok(Ok(v)) => then(&ui, v),
                 Ok(Err(e)) => ui.error(failed, &e),
-                Err(_) => ui.error(failed, &anyhow::anyhow!("internal error")),
+                Err(_) => ui.error(failed, &anyhow::anyhow!(tr("internal error"))),
             }
         });
     }
 
     pub fn open_source(self: &Rc<Self>, path: PathBuf, device: Option<Device>) {
         let p = path.clone();
-        self.busy("Opening…", move || media::open(&p), "Cannot Open the Disk", move |ui, src| {
+        self.busy(tr("Opening…"), move || media::open(&p), tr("Cannot Open the Disk"), move |ui, src| {
             ui.nav.push(&options::page(ui, Arc::new(src), device));
         });
     }
@@ -174,7 +174,7 @@ impl Ui {
             s.verify(&src)?;
             Ok((s, src))
         };
-        self.busy("Opening session…", work, "Cannot Open the Session", |ui, (s, src)| {
+        self.busy(tr("Opening session…"), work, tr("Cannot Open the Session"), |ui, (s, src)| {
             results::show_session(ui, Arc::new(src), s.result);
         });
     }
@@ -215,7 +215,7 @@ impl ProgressDialog {
         let head = gtk::Label::builder().label(title).css_classes(["title-2"]).build();
         let bar = gtk::ProgressBar::new();
         let label = gtk::Label::builder().css_classes(["dim-label", "numeric"]).label(" ").build();
-        let stop = gtk::Button::builder().label("Stop").halign(gtk::Align::Center).css_classes(["pill"]).build();
+        let stop = gtk::Button::builder().label(tr("Stop")).halign(gtk::Align::Center).css_classes(["pill"]).build();
         stop.connect_clicked(glib::clone!(
             #[strong]
             ctrl,

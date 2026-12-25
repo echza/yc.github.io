@@ -17,14 +17,14 @@ pub struct ImageReport {
 
 /// `progress(done, total, bad bytes)`
 pub fn create(src: &Source, out: &Path, ctrl: &Ctrl, progress: &mut dyn FnMut(u64, u64, u64)) -> Result<ImageReport> {
-    ensure!(!crate::device::on_same_disk(&src.path, out), "the image must be saved to a different disk");
+    ensure!(!crate::device::on_same_disk(&src.path, out), "{}", crate::i18n::tr("the image must be saved to a different disk"));
     let free = crate::device::free_space(out.parent().unwrap_or(out));
-    ensure!(free.is_none_or(|f| f >= src.size), "not enough free space for an image of {}", crate::util::human_size(src.size));
+    ensure!(free.is_none_or(|f| f >= src.size), crate::trf!("not enough free space for an image of {}", crate::util::human_size(src.size)));
     let f = OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(out)
-        .with_context(|| format!("cannot create {} (it must not exist yet)", out.display()))?;
+        .with_context(|| crate::trf!("cannot create {} (it must not exist yet)", out.display()))?;
     f.set_len(src.size)?;
     const BIG: u64 = 1 << 20;
     let mut buf = vec![0u8; BIG as usize];
@@ -37,7 +37,7 @@ pub fn create(src: &Source, out: &Path, ctrl: &Ctrl, progress: &mut dyn FnMut(u6
         if src.read_raw(pos, &mut buf[..n]).is_ok_and(|r| r == n) {
             // Blank areas stay holes.
             if buf[..n].iter().any(|&b| b != 0) {
-                f.write_all_at(&buf[..n], pos).context("writing the image failed")?;
+                f.write_all_at(&buf[..n], pos).context(crate::i18n::tr("writing the image failed"))?;
             }
         } else {
             failed.push((pos, n as u64));
@@ -55,7 +55,7 @@ pub fn create(src: &Source, out: &Path, ctrl: &Ctrl, progress: &mut dyn FnMut(u6
             }
             let n = 512.min(start + len - p) as usize;
             if src.read_raw(p, &mut buf[..n]).is_ok_and(|r| r == n) {
-                f.write_all_at(&buf[..n], p).context("writing the image failed")?;
+                f.write_all_at(&buf[..n], p).context(crate::i18n::tr("writing the image failed"))?;
             } else {
                 bad.push(p, n as u64);
                 src.add_bad(p, n as u64);

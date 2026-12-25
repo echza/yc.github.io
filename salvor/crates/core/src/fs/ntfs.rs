@@ -283,7 +283,7 @@ fn build(
         f.modified = r.mtime;
         f.unit = r.unit * cluster;
         if r.encrypted {
-            f.note = "Encrypted by Windows (EFS); content is unreadable without the key".into();
+            f.note = crate::i18n::mark("Encrypted by Windows (EFS); content is unreadable without the key").into();
         }
         out.push(f);
     }

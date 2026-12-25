@@ -783,7 +783,7 @@ dependencies = [
 
 [[package]]
 name = "salvor"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -794,7 +794,7 @@ dependencies = [
 
 [[package]]
 name = "salvor-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -803,7 +803,7 @@ dependencies = [
 
 [[package]]
 name = "salvor-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "crc32fast",

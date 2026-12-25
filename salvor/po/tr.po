@@ -1,0 +1,627 @@
+# Turkish translation of Salvor.
+msgid ""
+msgstr "Language: tr\nContent-Type: text/plain; charset=UTF-8\n"
+
+msgid "All Files"
+msgstr "Tüm Dosyalar"
+
+msgid "All folders"
+msgstr "Tüm klasörler"
+
+msgid "Also list files that are not deleted, for example to copy everything off a failing disk"
+msgstr "Silinmemiş dosyaları da listele; örneğin arızalanan bir diskteki her şeyi kopyalamak için"
+
+msgid "Any chance"
+msgstr "Tüm olasılıklar"
+
+msgid "Archives"
+msgstr "Arşivler"
+
+msgid "Arrange"
+msgstr "Düzenleme"
+
+msgid "Audio"
+msgstr "Ses"
+
+msgid "Back"
+msgstr "Geri"
+
+msgid "Blank"
+msgstr "Boş"
+
+msgid "By date"
+msgstr "Tarihe göre"
+
+msgid "By file type"
+msgstr "Dosya türüne göre"
+
+msgid "Cancel"
+msgstr "İptal"
+
+msgid "Cannot Create the Image"
+msgstr "İmaj Oluşturulamadı"
+
+msgid "Cannot Open the Disk"
+msgstr "Disk Açılamadı"
+
+msgid "Cannot Open the File"
+msgstr "Dosya Açılamadı"
+
+msgid "Cannot Open the Session"
+msgstr "Oturum Açılamadı"
+
+msgid "Cannot Save the Session"
+msgstr "Oturum Kaydedilemedi"
+
+msgid "Cannot get access to {}: {}"
+msgstr "{} için erişim alınamadı: {}"
+
+msgid "Cannot open {}"
+msgstr "{} açılamadı"
+
+msgid "Chance"
+msgstr "Olasılık"
+
+msgid "Chance: high"
+msgstr "Olasılık: yüksek"
+
+msgid "Chance: low or better"
+msgstr "Olasılık: düşük ve üstü"
+
+msgid "Chance: medium or better"
+msgstr "Olasılık: orta ve üstü"
+
+msgid "Change the search, the type or the recovery chance on the left."
+msgstr "Aramayı, türü veya soldaki kurtarma olasılığını değiştirin."
+
+msgid "Checking file contents"
+msgstr "Dosya içerikleri denetleniyor"
+
+msgid "Choose a folder on another disk"
+msgstr "Başka bir diskte klasör seçin"
+
+msgid "Connect a disk or memory card, or open a disk image."
+msgstr "Bir disk veya hafıza kartı bağlayın ya da bir disk imajı açın."
+
+msgid "Content checked, structure is intact"
+msgstr "İçerik denetlendi, yapısı sağlam"
+
+msgid "Content is stored inside the file record"
+msgstr "İçerik, dosya kaydının içinde saklanıyor"
+
+msgid "Continue"
+msgstr "Devam Et"
+
+msgid "Continue Scan"
+msgstr "Taramaya Devam Et"
+
+msgid "Continue with the results of an earlier scan (.salvor)"
+msgstr "Önceki bir taramanın sonuçlarıyla devam edin (.salvor)"
+
+msgid "Copying…"
+msgstr "Kopyalanıyor…"
+
+msgid "Create a disk image. Recommended for failing disks."
+msgstr "Disk imajı oluştur. Arızalanan diskler için önerilir."
+
+msgid "Creating Disk Image"
+msgstr "Disk İmajı Oluşturuluyor"
+
+msgid "Custom Signatures"
+msgstr "Özel İmzalar"
+
+msgid "Damaged or fragmented; only the readable beginning is recovered"
+msgstr "Hasarlı veya parçalanmış; yalnızca okunabilen baş kısmı kurtarılır"
+
+msgid "Deep Scan"
+msgstr "Derin Tarama"
+
+msgid "Deleted"
+msgstr "Silinmiş"
+
+msgid "Details"
+msgstr "Ayrıntılar"
+
+msgid "Details and checksums are in {}."
+msgstr "Ayrıntılar ve sağlama toplamları {} dosyasında."
+
+msgid "Discard Results?"
+msgstr "Sonuçlar Silinsin mi?"
+
+msgid "Disk"
+msgstr "Disk"
+
+msgid "Disk Image Created"
+msgstr "Disk İmajı Oluşturuldu"
+
+msgid "Disk Image…"
+msgstr "Disk İmajı…"
+
+msgid "Disk map: read so far, and where files were found"
+msgstr "Disk haritası: şu ana kadar okunan alan ve dosyaların bulunduğu yerler"
+
+msgid "Documents"
+msgstr "Belgeler"
+
+msgid "Encrypted by Windows (EFS); content is unreadable without the key"
+msgstr "Windows tarafından şifrelenmiş (EFS); içerik anahtar olmadan okunamaz"
+
+msgid "Entire Disk, Including Lost Partitions"
+msgstr "Kayıp Bölümler Dahil Tüm Disk"
+
+msgid "Every 4 KiB block, fewer false hits"
+msgstr "Her 4 KiB blok, daha az yanlış sonuç"
+
+msgid "Every sector (512 bytes)"
+msgstr "Her sektör (512 bayt)"
+
+msgid "Existing"
+msgstr "Mevcut"
+
+msgid "Fewer types mean fewer unwanted results."
+msgstr "Daha az tür, daha az istenmeyen sonuç demektir."
+
+msgid "File Types"
+msgstr "Dosya Türleri"
+
+msgid "Files"
+msgstr "Dosyalar"
+
+msgid "Files Recovered"
+msgstr "Dosyalar Kurtarıldı"
+
+msgid "Files appear here as they are found."
+msgstr "Dosyalar bulundukça burada görünür."
+
+msgid "Folder"
+msgstr "Klasör"
+
+msgid "Folders"
+msgstr "Klasörler"
+
+msgid "Formatted / lost"
+msgstr "Biçimlendirilmiş / kayıp"
+
+msgid "Found As"
+msgstr "Bulunma Şekli"
+
+msgid "Heavily fragmented; the positions of its last parts are lost"
+msgstr "Çok parçalanmış; son parçalarının konumu kayıp"
+
+msgid "High"
+msgstr "Yüksek"
+
+msgid "Ignored: {}"
+msgstr "Yok sayıldı: {}"
+
+msgid "In original folders"
+msgstr "Özgün klasörlerinde"
+
+msgid "Include Existing Files"
+msgstr "Mevcut Dosyaları Dahil Et"
+
+msgid "Its space is in use by other files"
+msgstr "Alanı başka dosyalar tarafından kullanılıyor"
+
+msgid "Keep Damaged Files"
+msgstr "Hasarlı Dosyaları Tut"
+
+msgid "List files of which only the beginning is readable"
+msgstr "Yalnızca baş kısmı okunabilen dosyaları listele"
+
+msgid "Loading…"
+msgstr "Yükleniyor…"
+
+msgid "Location"
+msgstr "Konum"
+
+msgid "Low"
+msgstr "Düşük"
+
+msgid "Medium"
+msgstr "Orta"
+
+msgid "Menu"
+msgstr "Menü"
+
+msgid "Method"
+msgstr "Yöntem"
+
+msgid "Modified"
+msgstr "Değiştirilme"
+
+msgid "Name"
+msgstr "Ad"
+
+msgid "No Disks Found"
+msgstr "Disk Bulunamadı"
+
+msgid "No Matching Files"
+msgstr "Eşleşen Dosya Yok"
+
+msgid "No content"
+msgstr "İçerik yok"
+
+msgid "No preview"
+msgstr "Önizleme yok"
+
+msgid "None. Add your own in {}"
+msgstr "Yok. Kendi imzalarınızı {} dosyasına ekleyin"
+
+msgid "Not deleted"
+msgstr "Silinmemiş"
+
+msgid "Not enough free space: {} needed, {} available."
+msgstr "Yeterli boş alan yok: {} gerekli, {} kullanılabilir."
+
+msgid "Nothing Found"
+msgstr "Hiçbir Şey Bulunamadı"
+
+msgid "Only {} free, {} needed."
+msgstr "Yalnızca {} boş, {} gerekli."
+
+msgid "Open Disk Image"
+msgstr "Disk İmajı Aç"
+
+msgid "Open Session"
+msgstr "Oturum Aç"
+
+msgid "Open a Copy"
+msgstr "Kopyasını Aç"
+
+msgid "Opening session…"
+msgstr "Oturum açılıyor…"
+
+msgid "Opening…"
+msgstr "Açılıyor…"
+
+msgid "Opens a temporary copy in memory with its usual application"
+msgstr "Bellekteki geçici bir kopyayı olağan uygulamasıyla açar"
+
+msgid "Other"
+msgstr "Diğer"
+
+msgid "Overwritten"
+msgstr "Üzerine yazılmış"
+
+msgid "Part of its content lies on another device or cannot be located"
+msgstr "İçeriğin bir kısmı başka bir aygıtta veya yeri bulunamıyor"
+
+msgid "Part of its space is in use by other files"
+msgstr "Alanının bir kısmı başka dosyalar tarafından kullanılıyor"
+
+msgid "Partition {}"
+msgstr "Bölüm {}"
+
+msgid "Partly overwritten or fragmented"
+msgstr "Kısmen üzerine yazılmış veya parçalanmış"
+
+msgid "Pause"
+msgstr "Duraklat"
+
+msgid "Pictures"
+msgstr "Resimler"
+
+msgid "Positions at which files may start"
+msgstr "Dosyaların başlayabileceği konumlar"
+
+msgid "Programs are not opened from here. Recover the file instead."
+msgstr "Programlar buradan açılmaz. Bunun yerine dosyayı kurtarın."
+
+msgid "Programs may overwrite deleted files at any moment. If possible, unmount it, or search it from another system."
+msgstr "Programlar silinen dosyaların üzerine her an yazabilir. Mümkünse diski ayırın veya başka bir sistemden tarayın."
+
+msgid "Quick Scan"
+msgstr "Hızlı Tarama"
+
+msgid "Reading file system"
+msgstr "Dosya sistemi okunuyor"
+
+msgid "Reads every sector. Needed after formatting, for lost partitions and damaged disks. Can take hours on large disks; results appear while it runs."
+msgstr "Her sektörü okur. Biçimlendirme sonrasında, kayıp bölümler ve hasarlı diskler için gereklidir. Büyük disklerde saatler sürebilir; sonuçlar tarama sürerken görünür."
+
+msgid "Reads the file system only. Takes seconds, for files deleted recently from a working disk."
+msgstr "Yalnızca dosya sistemini okur. Saniyeler sürer; çalışan bir diskten yakın zamanda silinen dosyalar içindir."
+
+msgid "Rebuilding lost folders"
+msgstr "Kayıp klasörler yeniden oluşturuluyor"
+
+msgid "Recover"
+msgstr "Kurtar"
+
+msgid "Recover 1 File"
+msgstr "1 Dosyayı Kurtar"
+
+msgid "Recover {} Files"
+msgstr "{} Dosyayı Kurtar"
+
+msgid "Recovering Files"
+msgstr "Dosyalar Kurtarılıyor"
+
+msgid "Recovers deleted and formatted files. The scanned disk is only ever read."
+msgstr "Silinen ve biçimlendirilen dosyaları kurtarır. Taranan disk yalnızca okunur."
+
+msgid "Recovery Chance"
+msgstr "Kurtarma Olasılığı"
+
+msgid "Recovery Chance: {}"
+msgstr "Kurtarma Olasılığı: {}"
+
+msgid "Recovery Failed"
+msgstr "Kurtarma Başarısız"
+
+msgid "Recovery Stopped"
+msgstr "Kurtarma Durduruldu"
+
+msgid "Recover…"
+msgstr "Kurtar…"
+
+msgid "Rejoining fragmented files"
+msgstr "Parçalanmış dosyalar birleştiriliyor"
+
+msgid "Results"
+msgstr "Sonuçlar"
+
+msgid "Save Disk Image"
+msgstr "Disk İmajını Kaydet"
+
+msgid "Save Recovered Files To"
+msgstr "Kurtarılan Dosyaların Kaydedileceği Yer"
+
+msgid "Save Session"
+msgstr "Oturumu Kaydet"
+
+msgid "Save To"
+msgstr "Kayıt Yeri"
+
+msgid "Save files with identical content only once"
+msgstr "İçeriği aynı olan dosyaları yalnızca bir kez kaydet"
+
+msgid "Saved Session…"
+msgstr "Kayıtlı Oturum…"
+
+msgid "Saved to {}."
+msgstr "{} konumuna kaydedildi."
+
+msgid "Saving…"
+msgstr "Kaydediliyor…"
+
+msgid "Scan Options"
+msgstr "Tarama Seçenekleri"
+
+msgid "Search Grid"
+msgstr "Arama Aralığı"
+
+msgid "Search a raw copy of a disk (.img, .dd, .raw, .iso)"
+msgstr "Bir diskin ham kopyasını tarayın (.img, .dd, .raw, .iso)"
+
+msgid "Search names and folders"
+msgstr "Ad ve klasörlerde ara"
+
+msgid "Searching every sector"
+msgstr "Her sektör taranıyor"
+
+msgid "Searching…"
+msgstr "Aranıyor…"
+
+msgid "Sector {}"
+msgstr "Sektör {}"
+
+msgid "Sector {}, {} fragments"
+msgstr "Sektör {}, {} parça"
+
+msgid "Select a file to preview it"
+msgstr "Önizlemek için bir dosya seçin"
+
+msgid "Select all shown"
+msgstr "Gösterilenlerin tümünü seç"
+
+msgid "Session saved"
+msgstr "Oturum kaydedildi"
+
+msgid "Signature"
+msgstr "İmza"
+
+msgid "Size"
+msgstr "Boyut"
+
+msgid "Skip Duplicates"
+msgstr "Yinelenenleri Atla"
+
+msgid "Solid state drives usually blank deleted data within minutes (TRIM). No software can bring that back. Files marked as blank in the results are affected."
+msgstr "Katı hal sürücüleri silinen verileri genellikle birkaç dakika içinde boşaltır (TRIM). Hiçbir yazılım bunu geri getiremez. Sonuçlarda boş olarak işaretlenen dosyalar bundan etkilenmiştir."
+
+msgid "Space is free; content of this type cannot be checked"
+msgstr "Alan boş; bu türün içeriği denetlenemiyor"
+
+msgid "Start Scan"
+msgstr "Taramayı Başlat"
+
+msgid "Still in the recycle bin"
+msgstr "Hâlâ geri dönüşüm kutusunda"
+
+msgid "Stop"
+msgstr "Durdur"
+
+msgid "Stop and keep the results"
+msgstr "Durdur ve sonuçları koru"
+
+msgid "Stop using the disk now. Anything written to it can overwrite what you want back. Salvor only reads from it."
+msgstr "Diski hemen kullanmayı bırakın. Diske yazılan her şey, geri almak istediklerinizin üzerine yazılabilir. Salvor diskten yalnızca okur."
+
+msgid "Stopped. The image is incomplete."
+msgstr "Durduruldu. İmaj eksik."
+
+msgid "Stopping…"
+msgstr "Durduruluyor…"
+
+msgid "Structure is complete; the original name is unknown"
+msgstr "Yapısı eksiksiz; özgün adı bilinmiyor"
+
+msgid "The Scan Failed"
+msgstr "Tarama Başarısız"
+
+msgid "The content does not match the file type; it was overwritten"
+msgstr "İçerik dosya türüyle uyuşmuyor; üzerine yazılmış"
+
+msgid "The destination is full"
+msgstr "Hedef dolu"
+
+msgid "The destination is on the disk you are recovering from. Writing there would destroy the files you want back. Choose a folder on another disk."
+msgstr "Hedef, kurtarma yaptığınız diskin üzerinde. Oraya yazmak, geri almak istediğiniz dosyaları yok eder. Başka bir diskte klasör seçin."
+
+msgid "The end of the file lies outside the disk"
+msgstr "Dosyanın sonu diskin dışında kalıyor"
+
+msgid "The files found so far have not been saved as a session. You would have to scan again."
+msgstr "Şu ana kadar bulunan dosyalar oturum olarak kaydedilmedi. Yeniden taramanız gerekir."
+
+msgid "The space is blank: erased, or discarded by the drive (TRIM)"
+msgstr "Alan boş: silinmiş veya sürücü tarafından boşaltılmış (TRIM)"
+
+msgid "The system bus is not available"
+msgstr "Sistem veri yolu kullanılamıyor"
+
+msgid "This Disk Is in Use"
+msgstr "Bu Disk Kullanımda"
+
+msgid "This Drive Can Erase Deleted Files by Itself"
+msgstr "Bu Sürücü Silinen Dosyaları Kendiliğinden Yok Edebilir"
+
+msgid "This folder is on the disk you are recovering from. Choose another disk."
+msgstr "Bu klasör, kurtarma yaptığınız diskin üzerinde. Başka bir disk seçin."
+
+msgid "This folder is on the disk you are recovering from. Saving here would destroy the files you want back."
+msgstr "Bu klasör, kurtarma yaptığınız diskin üzerinde. Buraya kaydetmek, geri almak istediğiniz dosyaları yok eder."
+
+msgid "Try a deep scan, or search the entire disk instead of one partition."
+msgstr "Derin taramayı deneyin veya tek bir bölüm yerine tüm diski tarayın."
+
+msgid "Types"
+msgstr "Türler"
+
+msgid "UDisks did not return the device"
+msgstr "UDisks aygıtı döndürmedi"
+
+msgid "Videos"
+msgstr "Videolar"
+
+msgid "Was fragmented; its pieces were found and rejoined"
+msgstr "Parçalanmıştı; parçaları bulunup birleştirildi"
+
+msgid "Was fragmented; its pieces were rejoined. Look at the picture to be sure"
+msgstr "Parçalanmıştı; parçaları birleştirildi. Emin olmak için resme bakın"
+
+msgid "Where Were the Files?"
+msgstr "Dosyalar Neredeydi?"
+
+msgid "_About Salvor"
+msgstr "Salvor _Hakkında"
+
+msgid "_Cancel"
+msgstr "_İptal"
+
+msgid "_Close"
+msgstr "_Kapat"
+
+msgid "_Discard"
+msgstr "_Sil"
+
+msgid "_Search the Image"
+msgstr "İmajı _Tara"
+
+msgid "_Show Files"
+msgstr "Dosyaları _Göster"
+
+msgid "cannot create {}"
+msgstr "{} oluşturulamadı"
+
+msgid "cannot create {} (it must not exist yet)"
+msgstr "{} oluşturulamadı (henüz var olmamalı)"
+
+msgid "cannot open {}"
+msgstr "{} açılamadı"
+
+msgid "in use at {}"
+msgstr "{} konumunda kullanımda"
+
+msgid "internal error"
+msgstr "iç hata"
+
+msgid "not enough free space for an image of {}"
+msgstr "{} boyutundaki bir imaj için yeterli boş alan yok"
+
+msgid "session was written by another version of Salvor"
+msgstr "oturum Salvor'un başka bir sürümüyle yazılmış"
+
+msgid "the file could not be read"
+msgstr "dosya okunamadı"
+
+msgid "the image must be saved to a different disk"
+msgstr "imaj farklı bir diske kaydedilmeli"
+
+msgid "this is not a Salvor session file"
+msgstr "bu bir Salvor oturum dosyası değil"
+
+msgid "writing the image failed"
+msgstr "imaj yazılamadı"
+
+msgid "{} ({} bytes)"
+msgstr "{} ({} bayt)"
+
+msgid "{} ({} free)"
+msgstr "{} ({} boş)"
+
+msgid "{} could not be read and was filled with zeros."
+msgstr "{} okunamadı ve sıfırlarla dolduruldu."
+
+msgid "{} could not be read. The disk may be failing: create an image of it first."
+msgstr "{} okunamadı. Disk arızalanıyor olabilir: önce bir imajını oluşturun."
+
+msgid "{} duplicates were left out."
+msgstr "{} yinelenen dosya atlandı."
+
+msgid "{} files could not be saved."
+msgstr "{} dosya kaydedilemedi."
+
+msgid "{} files, {}, saved to {}."
+msgstr "{} dosya ({}) {} konumuna kaydedildi."
+
+msgid "{} h {} min"
+msgstr "{} sa {} dk"
+
+msgid "{} is empty or has no medium"
+msgstr "{} boş veya içinde ortam yok"
+
+msgid "{} is not a disk or an image file"
+msgstr "{} bir disk veya imaj dosyası değil"
+
+msgid "{} is not the medium this session was made from, or most of it has been overwritten since"
+msgstr "{} bu oturumun oluşturulduğu disk değil veya büyük bölümünün üzerine yazılmış"
+
+msgid "{} loaded from {}"
+msgstr "{0} imza {1} dosyasından yüklendi"
+
+msgid "{} min {} s"
+msgstr "{} dk {} sn"
+
+msgid "{} of {}"
+msgstr "{} / {}"
+
+msgid "{} of {} files shown"
+msgstr "{} / {} dosya gösteriliyor"
+
+msgid "{} of {} files · {} of {}"
+msgstr "{} / {} dosya · {} / {}"
+
+msgid "{} s"
+msgstr "{} sn"
+
+msgid "{} selected, {}"
+msgstr "{} seçili, {}"
+
+msgid "{} unreadable"
+msgstr "{} okunamıyor"
+
+msgid "{}/s · about {} left"
+msgstr "{}/sn · yaklaşık {} kaldı"

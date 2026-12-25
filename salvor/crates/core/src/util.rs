@@ -24,9 +24,9 @@ pub fn human_size(n: u64) -> String {
 
 pub fn human_time(secs: u64) -> String {
     match secs {
-        0..=59 => format!("{secs} s"),
-        60..=3599 => format!("{} min {:02} s", secs / 60, secs % 60),
-        _ => format!("{} h {:02} min", secs / 3600, secs % 3600 / 60),
+        0..=59 => crate::trf!("{} s", secs),
+        60..=3599 => crate::trf!("{} min {} s", secs / 60, format!("{:02}", secs % 60)),
+        _ => crate::trf!("{} h {} min", secs / 3600, format!("{:02}", secs % 3600 / 60)),
     }
 }
 

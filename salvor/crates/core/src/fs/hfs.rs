@@ -263,7 +263,7 @@ pub fn scan(src: &Source, sb: &Super, loose: &[u64], ctrl: &Ctrl) -> FsScan {
         let mut file = FoundFile::new(r.name.clone(), tree.path(r.parent, ROOT), f.size, ex, origin);
         file.modified = Some(*mtime).filter(|&t| t > 0);
         if stale && blocks < f.blocks {
-            file.note = "Heavily fragmented; the positions of its last parts are lost".into();
+            file.note = crate::i18n::mark("Heavily fragmented; the positions of its last parts are lost").into();
         }
         out.files.push(file);
     }

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.echza.Salvor</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Salvor</name>
+  <summary>Recover deleted and formatted files</summary>
+  <summary xml:lang="tr">Silinen ve biçimlendirilen dosyaları kurtarın</summary>
+  <developer id="io.github.echza">
+    <name>echza</name>
+  </developer>
+  <description>
+    <p>Finds deleted files on disks, memory cards and disk images, also after formatting or when partitions are lost. The searched disk is only ever read.</p>
+    <p xml:lang="tr">Disklerde, hafıza kartlarında ve disk imajlarında silinen dosyaları bulur; biçimlendirmeden sonra veya bölümler kaybolduğunda da çalışır. Taranan disk yalnızca okunur.</p>
+  </description>
+  <launchable type="desktop-id">io.github.echza.Salvor.desktop</launchable>
+  <url type="homepage">https://github.com/echza/yc.github.io</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.2.0" date="2026-12-25"/>
+  </releases>
+</component>

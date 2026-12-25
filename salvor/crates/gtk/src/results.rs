@@ -6,6 +6,8 @@ use crate::ui::Ui;
 use adw::prelude::*;
 use gtk::{gio, glib};
 use salvor_core::model::{Category, Chance, Ctrl, FoundFile};
+use salvor_core::i18n::{mark, tr};
+use salvor_core::trf;
 use salvor_core::scan::{self, Event, Mode, Options, Phase, ScanResult};
 use salvor_core::source::Source;
 use salvor_core::util::{format_time, human_size, human_time};
@@ -120,17 +122,17 @@ impl Results {
         // --- header and progress
         let title = adw::WindowTitle::new(&src.path.file_name().unwrap_or_default().to_string_lossy(), &human_size(opts.len));
         let bar_top = adw::HeaderBar::builder().title_widget(&title).build();
-        let save = gtk::Button::builder().icon_name("document-save-symbolic").tooltip_text("Save Session").sensitive(false).build();
+        let save = gtk::Button::builder().icon_name("document-save-symbolic").tooltip_text(tr("Save Session")).sensitive(false).build();
         bar_top.pack_end(&save);
-        let search = gtk::SearchEntry::builder().placeholder_text("Search names and folders").width_chars(26).build();
+        let search = gtk::SearchEntry::builder().placeholder_text(tr("Search names and folders")).width_chars(26).build();
         let bar = gtk::ProgressBar::builder().hexpand(true).valign(gtk::Align::Center).build();
         let phase = gtk::Label::builder().xalign(0.0).css_classes(["numeric", "dim-label"]).ellipsize(gtk::pango::EllipsizeMode::End).build();
-        let pause = gtk::ToggleButton::builder().icon_name("media-playback-pause-symbolic").tooltip_text("Pause").css_classes(["circular"]).valign(gtk::Align::Center).build();
-        let stop = gtk::Button::builder().icon_name("media-playback-stop-symbolic").tooltip_text("Stop and keep the results").css_classes(["circular"]).valign(gtk::Align::Center).build();
-        let resume = gtk::Button::builder().label("Continue Scan").visible(false).css_classes(["suggested-action"]).build();
+        let pause = gtk::ToggleButton::builder().icon_name("media-playback-pause-symbolic").tooltip_text(tr("Pause")).css_classes(["circular"]).valign(gtk::Align::Center).build();
+        let stop = gtk::Button::builder().icon_name("media-playback-stop-symbolic").tooltip_text(tr("Stop and keep the results")).css_classes(["circular"]).valign(gtk::Align::Center).build();
+        let resume = gtk::Button::builder().label(tr("Continue Scan")).visible(false).css_classes(["suggested-action"]).build();
         bar_top.pack_end(&resume);
         let cells = Rc::new(RefCell::new([0u8; CELLS]));
-        let map = gtk::DrawingArea::builder().content_height(14).hexpand(true).tooltip_text("Disk map: read so far, and where files were found").build();
+        let map = gtk::DrawingArea::builder().content_height(14).hexpand(true).tooltip_text(tr("Disk map: read so far, and where files were found")).build();
         map.set_draw_func(glib::clone!(
             #[strong]
             cells,
@@ -162,8 +164,8 @@ impl Results {
 
         // --- sidebar
         let types = gtk::ListBox::builder().css_classes(["navigation-sidebar"]).build();
-        let mut names = vec!["All Files"];
-        names.extend(Category::ALL.iter().map(|c| c.label()));
+        let mut names = vec![tr("All Files")];
+        names.extend(Category::ALL.iter().map(|c| tr(c.label())));
         let icons = [
             "view-grid-symbolic",
             "image-x-generic-symbolic",
@@ -184,11 +186,11 @@ impl Results {
         let children: Rc<RefCell<HashMap<String, BTreeSet<String>>>> = Rc::default();
         let folders = gtk::ListView::builder().css_classes(["navigation-sidebar"]).factory(&folder_factory()).build();
         let stack = adw::ViewStack::new();
-        stack.add_titled_with_icon(&scrolled(&types), Some("types"), "Types", "view-list-symbolic");
-        stack.add_titled_with_icon(&scrolled(&folders), Some("folders"), "Folders", "folder-symbolic");
+        stack.add_titled_with_icon(&scrolled(&types), Some("types"), tr("Types"), "view-list-symbolic");
+        stack.add_titled_with_icon(&scrolled(&folders), Some("folders"), tr("Folders"), "folder-symbolic");
         let switch = adw::ViewSwitcher::builder().stack(&stack).policy(adw::ViewSwitcherPolicy::Wide).margin_top(6).build();
-        let chance = gtk::DropDown::from_strings(&["Any chance", "Chance: low or better", "Chance: medium or better", "Chance: high"]);
-        chance.set_tooltip_text(Some("Recovery Chance"));
+        let chance = gtk::DropDown::from_strings(&[tr("Any chance"), tr("Chance: low or better"), tr("Chance: medium or better"), tr("Chance: high")]);
+        chance.set_tooltip_text(Some(tr("Recovery Chance")));
         chance.set_selected(1);
         filter.borrow_mut().min = Some(Chance::Low);
         let side = gtk::Box::builder().orientation(gtk::Orientation::Vertical).width_request(230).hexpand(false).hexpand_set(true).build();
@@ -202,9 +204,9 @@ impl Results {
         side.append(&chance);
 
         // --- bottom bar
-        let select_all = gtk::CheckButton::builder().label("Select all shown").build();
+        let select_all = gtk::CheckButton::builder().label(tr("Select all shown")).build();
         let count = gtk::Label::builder().css_classes(["numeric"]).hexpand(true).ellipsize(gtk::pango::EllipsizeMode::End).build();
-        let recover = gtk::Button::builder().label("Recover…").sensitive(false).css_classes(["suggested-action", "pill"]).build();
+        let recover = gtk::Button::builder().label(tr("Recover…")).sensitive(false).css_classes(["suggested-action", "pill"]).build();
         let bottom = gtk::Box::builder().spacing(12).margin_start(16).margin_end(16).margin_top(8).margin_bottom(8).build();
         bottom.append(&select_all);
         bottom.append(&count);
@@ -212,7 +214,7 @@ impl Results {
 
         // --- assembly
         let empty = gtk::Stack::new();
-        let empty_page = adw::StatusPage::builder().icon_name("system-search-symbolic").title("Searching…").build();
+        let empty_page = adw::StatusPage::builder().icon_name("system-search-symbolic").title(tr("Searching…")).build();
         empty.add_named(&empty_page, Some("empty"));
         empty.add_named(&scrolled(&view), Some("list"));
         empty.set_hexpand(true);
@@ -268,10 +270,10 @@ impl Results {
         r.add_columns(&view);
         r.connect(&search, &chance, &stack);
 
-        let page = adw::NavigationPage::builder().title("Results").child(&tv).build();
+        let page = adw::NavigationPage::builder().title(tr("Results")).child(&tv).build();
         // Leaving drops the results, so it needs the same care as closing the window.
         page.set_can_pop(false);
-        let back = gtk::Button::builder().icon_name("go-previous-symbolic").tooltip_text("Back").build();
+        let back = gtk::Button::builder().icon_name("go-previous-symbolic").tooltip_text(tr("Back")).build();
         bar_top.pack_start(&back);
         bar_top.pack_start(&search);
         back.connect_clicked(glib::clone!(
@@ -369,7 +371,7 @@ impl Results {
             move |b| {
                 r.ctrl().set_paused(b.is_active());
                 b.set_icon_name(if b.is_active() { "media-playback-start-symbolic" } else { "media-playback-pause-symbolic" });
-                b.set_tooltip_text(Some(if b.is_active() { "Continue" } else { "Pause" }));
+                b.set_tooltip_text(Some(tr(if b.is_active() { mark("Continue") } else { mark("Pause") })));
             }
         ));
         self.stop.connect_clicked(glib::clone!(
@@ -378,7 +380,7 @@ impl Results {
             move |b| {
                 r.ctrl().cancel();
                 b.set_sensitive(false);
-                r.phase.set_label("Stopping…");
+                r.phase.set_label(tr("Stopping…"));
             }
         ));
         self.resume.connect_clicked(glib::clone!(
@@ -428,10 +430,11 @@ impl Results {
         self.empty.set_visible_child_name(if self.shown.n_items() > 0 { "list" } else { "empty" });
         let running = self.progress.reveals_child();
         let (t, d) = match (running, self.store.n_items()) {
-            (true, _) => ("Searching…", "Files appear here as they are found."),
-            (false, 0) => ("Nothing Found", "Try a deep scan, or search the entire disk instead of one partition."),
-            (false, _) => ("No Matching Files", "Change the search, the type or the recovery chance on the left."),
+            (true, _) => (mark("Searching…"), mark("Files appear here as they are found.")),
+            (false, 0) => (mark("Nothing Found"), mark("Try a deep scan, or search the entire disk instead of one partition.")),
+            (false, _) => (mark("No Matching Files"), mark("Change the search, the type or the recovery chance on the left.")),
         };
+        let (t, d) = (tr(t), tr(d));
         if self.empty_page.title() != t {
             self.empty_page.set_title(t);
             self.empty_page.set_description(Some(d));
@@ -446,8 +449,8 @@ impl Results {
         }
         let shown = self.shown.n_items();
         self.count.set_label(&match n {
-            0 => format!("{shown} of {} files shown", self.store.n_items()),
-            _ => format!("{n} selected, {}", human_size(bytes)),
+            0 => trf!("{} of {} files shown", shown, self.store.n_items()),
+            _ => trf!("{} selected, {}", n, human_size(bytes)),
         });
         self.recover.set_sensitive(n > 0);
         self.updating_all.set(true);
@@ -567,11 +570,11 @@ impl Results {
             }
             view.append_column(&c);
         };
-        text("Name", 0, true, |f| f.name.clone(), |a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()), "");
-        text("Chance", 112, false, |f| f.chance.label().into(), |a, b| b.chance.cmp(&a.chance), "chance");
-        text("Size", 92, false, |f| human_size(f.size), |a, b| a.size.cmp(&b.size), "numeric");
-        text("Modified", 136, false, |f| f.modified.map(format_time).unwrap_or_default(), |a, b| a.modified.cmp(&b.modified), "dim-label");
-        text("Folder", 0, true, |f| f.dir.clone(), |a, b| a.dir.cmp(&b.dir), "dim-label");
+        text(tr("Name"), 0, true, |f| f.name.clone(), |a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()), "");
+        text(tr("Chance"), 112, false, |f| tr(f.chance.label()).into(), |a, b| b.chance.cmp(&a.chance), "chance");
+        text(tr("Size"), 92, false, |f| human_size(f.size), |a, b| a.size.cmp(&b.size), "numeric");
+        text(tr("Modified"), 136, false, |f| f.modified.map(format_time).unwrap_or_default(), |a, b| a.modified.cmp(&b.modified), "dim-label");
+        text(tr("Folder"), 0, true, |f| f.dir.clone(), |a, b| a.dir.cmp(&b.dir), "dim-label");
     }
 
     // ------------------------------------------------------------- scanning
@@ -624,7 +627,7 @@ impl Results {
                             Msg::Event(Event::Phase(p)) => {
                                 phase = p;
                                 began = Instant::now();
-                                r.phase.set_label(p.label());
+                                r.phase.set_label(tr(p.label()));
                                 r.bar.set_fraction(0.0);
                             }
                             Msg::Event(Event::Progress { done, total, bad }) => r.show_progress(phase, done, total, bad, from, began),
@@ -644,7 +647,7 @@ impl Results {
                             Msg::Done(Err(e)) => {
                                 r.progress.set_reveal_child(false);
                                 r.update_empty();
-                                r.ui.error("The Scan Failed", &e);
+                                r.ui.error(tr("The Scan Failed"), &e);
                                 return;
                             }
                         }
@@ -670,7 +673,7 @@ impl Results {
     fn show_progress(&self, phase: Phase, done: u64, total: u64, bad: u64, from: u64, began: Instant) {
         let part = done as f64 / total.max(1) as f64;
         self.bar.set_fraction(part);
-        let mut t = phase.label().to_string();
+        let mut t = tr(phase.label()).to_string();
         if phase == Phase::Sweep {
             let end = ((part * CELLS as f64) as usize).min(CELLS);
             self.cells.borrow_mut()[..end].iter_mut().filter(|c| **c == 0).for_each(|c| *c = 1);
@@ -679,13 +682,13 @@ impl Results {
             let read = done.saturating_sub(from - self.range.0);
             if secs > 2.0 && read > 0 {
                 let speed = read as f64 / secs;
-                t += &format!(" · {}/s · about {} left", human_size(speed as u64), human_time(((total - done) as f64 / speed) as u64));
+                t += &(" · ".to_string() + &trf!("{}/s · about {} left", human_size(speed as u64), human_time(((total - done) as f64 / speed) as u64)));
             }
             if bad > 0 {
-                t += &format!(" · {} unreadable", human_size(bad));
+                t += &(" · ".to_string() + &trf!("{} unreadable", human_size(bad)));
             }
         } else if total > 0 {
-            t += &format!(" · {done} of {total}");
+            t += &(" · ".to_string() + &trf!("{} of {}", done, total));
         }
         self.phase.set_label(&t);
     }
@@ -703,7 +706,7 @@ impl Results {
         let size = human_size(res.options.len);
         self.title.set_subtitle(&if kinds.is_empty() { size } else { format!("{size} · {}", kinds.join(", ")) });
         if res.bad_bytes > 0 {
-            self.banner.set_title(&format!("{} could not be read. The disk may be failing: create an image of it first.", human_size(res.bad_bytes)));
+            self.banner.set_title(&trf!("{} could not be read. The disk may be failing: create an image of it first.", human_size(res.bad_bytes)));
             self.banner.set_revealed(true);
         }
         self.result.replace(Some(Arc::new(res)));
@@ -716,7 +719,7 @@ impl Results {
         let Some(res) = self.result.borrow().clone() else { return };
         let name = format!("{}.salvor", self.src.path.file_name().unwrap_or_default().to_string_lossy());
         let r = self.clone();
-        gtk::FileDialog::builder().title("Save Session").initial_name(name).build().save(
+        gtk::FileDialog::builder().title(tr("Save Session")).initial_name(name).build().save(
             Some(&self.ui.window),
             gio::Cancellable::NONE,
             move |f| {
@@ -725,14 +728,14 @@ impl Results {
                 let work = move || {
                     anyhow::ensure!(
                         !salvor_core::device::on_same_disk(&src.path, p.parent().unwrap_or(&p)),
-                        "This folder is on the disk you are recovering from. Choose another disk."
+                        "{}", tr("This folder is on the disk you are recovering from. Choose another disk.")
                     );
                     salvor_core::session::save(&p, &src, &res)
                 };
                 let r = r.clone();
-                r.ui.clone().busy("Saving…", work, "Cannot Save the Session", move |ui, ()| {
+                r.ui.clone().busy(tr("Saving…"), work, tr("Cannot Save the Session"), move |ui, ()| {
                     r.saved.set(true);
-                    ui.toast("Session saved");
+                    ui.toast(tr("Session saved"));
                 });
             },
         );
@@ -756,7 +759,7 @@ fn folder_factory() -> gtk::SignalListItemFactory {
         let e = li.child().and_downcast::<gtk::TreeExpander>().unwrap();
         e.set_list_row(Some(&row));
         let path = row.item().and_downcast::<gtk::StringObject>().unwrap().string();
-        let name = if path.is_empty() { "All folders" } else { path.rsplit('/').next().unwrap() };
+        let name = if path.is_empty() { tr("All folders") } else { path.rsplit('/').next().unwrap() };
         let l = e.child().and_downcast::<gtk::Label>().unwrap();
         l.set_label(name);
         l.set_tooltip_text(Some(&path));

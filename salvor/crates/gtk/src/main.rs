@@ -23,6 +23,7 @@ columnview.files > listview > row > cell { padding: 4px 8px; }
 ";
 
 fn main() -> gtk::glib::ExitCode {
+    salvor_core::i18n::init();
     let app = adw::Application::builder()
         .application_id(APP_ID)
         .flags(gtk::gio::ApplicationFlags::HANDLES_OPEN)

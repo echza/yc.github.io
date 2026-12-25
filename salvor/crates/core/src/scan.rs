@@ -3,6 +3,7 @@ use crate::cur::Cur;
 use crate::custom::Signature;
 use crate::formats::{check, header_matches, Check, LOOKAHEAD};
 use crate::fs::{self, Fs, Loose, Volume};
+use crate::i18n::mark;
 use crate::mend::Mender;
 use crate::model::*;
 use crate::partition;
@@ -95,11 +96,11 @@ pub enum Phase {
 impl Phase {
     pub fn label(self) -> &'static str {
         match self {
-            Phase::Filesystem => "Reading file system",
-            Phase::Sweep => "Searching every sector",
-            Phase::Rebuild => "Rebuilding lost folders",
-            Phase::Check => "Checking file contents",
-            Phase::Mend => "Rejoining fragmented files",
+            Phase::Filesystem => mark("Reading file system"),
+            Phase::Sweep => mark("Searching every sector"),
+            Phase::Rebuild => mark("Rebuilding lost folders"),
+            Phase::Check => mark("Checking file contents"),
+            Phase::Mend => mark("Rejoining fragmented files"),
         }
     }
 }
@@ -132,7 +133,7 @@ pub fn run(src: &Source, opts: &Options, ctrl: &Ctrl, resume: Option<ScanResult>
                 if fs::in_trash(&f.dir) || f.dir.split('/').next() == Some("Recycle Bin") {
                     f.origin = Origin::Deleted(k);
                     f.chance = Chance::High;
-                    f.note = "Still in the recycle bin".into();
+                    f.note = mark("Still in the recycle bin").into();
                 }
             }
             f
@@ -347,7 +348,7 @@ fn carved_file(pos: u64, c: crate::formats::Carved) -> FoundFile {
     f.modified = c.modified;
     if c.complete {
         f.chance = Chance::High;
-        f.note = "Structure is complete; the original name is unknown".into();
+        f.note = mark("Structure is complete; the original name is unknown").into();
     } else {
         f.chance = Chance::Low;
         f.note = DAMAGED.into();
@@ -447,8 +448,8 @@ fn assess(src: &Source, f: &mut FoundFile, alloc: &RangeSet, ctrl: &Ctrl) {
     }
 }
 
-const DAMAGED: &str = "Damaged or fragmented; only the readable beginning is recovered";
-const FRAGMENTED: &str = "Partly overwritten or fragmented";
+const DAMAGED: &str = mark("Damaged or fragmented; only the readable beginning is recovered");
+const FRAGMENTED: &str = mark("Partly overwritten or fragmented");
 
 /// Puts fragmented files together again whose block lists are gone: carved
 /// ones, and FAT files, of which only the first cluster is recorded.
@@ -546,9 +547,9 @@ fn rejoin(
         mender.taken.normalize();
         // Checksums prove a join; for JPEG the evidence is strong but statistical.
         (f.chance, f.note) = if matches!(f.ext.as_str(), "jpg" | "jpeg") {
-            (Chance::Medium, "Was fragmented; its pieces were rejoined. Look at the picture to be sure".into())
+            (Chance::Medium, mark("Was fragmented; its pieces were rejoined. Look at the picture to be sure").into())
         } else {
-            (Chance::High, "Was fragmented; its pieces were found and rejoined".into())
+            (Chance::High, mark("Was fragmented; its pieces were found and rejoined").into())
         };
         f.extents = ex;
     }
@@ -556,20 +557,20 @@ fn rejoin(
 
 fn judge(src: &Source, f: &FoundFile, alloc: &RangeSet, ctrl: &Ctrl) -> (Chance, &'static str) {
     if fs::is_existing(f) {
-        return (Chance::High, "Not deleted");
+        return (Chance::High, mark("Not deleted"));
     }
     if f.inline.is_some() {
-        return (Chance::High, "Content is stored inside the file record");
+        return (Chance::High, mark("Content is stored inside the file record"));
     }
     let real: Vec<&Extent> = f.extents.iter().filter(|e| e.offset != SPARSE).collect();
     let total: u64 = real.iter().map(|e| e.len).sum();
     let reused: u64 = real.iter().map(|e| alloc.overlap(e.offset, e.len)).sum();
     if total == 0 || reused >= total {
-        return (Chance::Lost, "Its space is in use by other files");
+        return (Chance::Lost, mark("Its space is in use by other files"));
     }
     let d = FileData::new(src, f);
     if d.len() < f.size {
-        return (Chance::Low, "The end of the file lies outside the disk");
+        return (Chance::Low, mark("The end of the file lies outside the disk"));
     }
     // An all-zero start usually means the drive has discarded the data.
     let mut head = vec![0; 32768];
@@ -578,7 +579,7 @@ fn judge(src: &Source, f: &FoundFile, alloc: &RangeSet, ctrl: &Ctrl) -> (Chance,
         head[..n].iter().all(|&b| b == 0)
     });
     if blank {
-        return (Chance::Lost, "The space is blank: erased, or discarded by the drive (TRIM)");
+        return (Chance::Lost, mark("The space is blank: erased, or discarded by the drive (TRIM)"));
     }
     // Following the whole structure of huge files takes too long; look at the header.
     let verdict = if f.size > 512 << 20 || ctrl.is_cancelled() {
@@ -591,11 +592,11 @@ fn judge(src: &Source, f: &FoundFile, alloc: &RangeSet, ctrl: &Ctrl) -> (Chance,
         check(&f.ext, &Cur::new(&d))
     };
     match verdict {
-        Check::WrongContent => (Chance::Lost, "The content does not match the file type; it was overwritten"),
+        Check::WrongContent => (Chance::Lost, mark("The content does not match the file type; it was overwritten")),
         Check::Damaged => (Chance::Low, FRAGMENTED),
-        _ if reused > 0 => (Chance::Low, "Part of its space is in use by other files"),
-        Check::Intact => (Chance::High, "Content checked, structure is intact"),
-        Check::Unknown => (Chance::Medium, "Space is free; content of this type cannot be checked"),
+        _ if reused > 0 => (Chance::Low, mark("Part of its space is in use by other files")),
+        Check::Intact => (Chance::High, mark("Content checked, structure is intact")),
+        Check::Unknown => (Chance::Medium, mark("Space is free; content of this type cannot be checked")),
     }
 }
 

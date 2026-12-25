@@ -6,7 +6,9 @@ use adw::prelude::*;
 use gtk::{gdk, gio, glib};
 use salvor_core::model::{Category, Chance, FoundFile, SPARSE};
 use salvor_core::recover::{recover, RecoverOptions};
+use salvor_core::i18n::tr;
 use salvor_core::source::{Data, FileData, Source};
+use salvor_core::trf;
 use salvor_core::util::{format_time, human_size};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -67,10 +69,10 @@ fn load(src: &Source, f: &FoundFile) -> Content {
     let n = d.read_at(0, &mut b);
     b.truncate(n);
     if b.is_empty() {
-        return Content::Note("No content");
+        return Content::Note(tr("No content"));
     }
     if b.iter().all(|&x| x == 0) {
-        return Content::Note("Blank");
+        return Content::Note(tr("Blank"));
     }
     let printable = b.iter().all(|&x| x >= 32 || matches!(x, b'\t' | b'\n' | b'\r' | 0x0c));
     if printable {
@@ -91,13 +93,13 @@ impl Preview {
             .wrap_mode(gtk::pango::WrapMode::WordChar)
             .css_classes(["monospace", "preview-text"])
             .build();
-        let status = gtk::Label::builder().label("Select a file to preview it").wrap(true).css_classes(["dim-label"]).build();
+        let status = gtk::Label::builder().label(tr("Select a file to preview it")).wrap(true).css_classes(["dim-label"]).build();
         let stack = gtk::Stack::builder().css_classes(["preview-frame"]).height_request(280).overflow(gtk::Overflow::Hidden).build();
         stack.add_named(&status, Some("status"));
         stack.add_named(&picture, Some("picture"));
         stack.add_named(&gtk::ScrolledWindow::builder().child(&text).build(), Some("text"));
         let details = gtk::ListBox::builder().selection_mode(gtk::SelectionMode::None).css_classes(["boxed-list"]).build();
-        let open = gtk::Button::builder().label("Open a Copy").tooltip_text("Opens a temporary copy in memory with its usual application").build();
+        let open = gtk::Button::builder().label(tr("Open a Copy")).tooltip_text(tr("Opens a temporary copy in memory with its usual application")).build();
         let inner = gtk::Box::new(gtk::Orientation::Vertical, 12);
         for f in [gtk::Widget::set_margin_top, gtk::Widget::set_margin_bottom, gtk::Widget::set_margin_start, gtk::Widget::set_margin_end] {
             f(inner.upcast_ref(), 12);
@@ -140,11 +142,11 @@ impl Preview {
         self.details.set_visible(item.is_some());
         self.open.set_visible(item.is_some());
         self.stack.set_visible_child_name("status");
-        self.status.set_label("Select a file to preview it");
+        self.status.set_label(tr("Select a file to preview it"));
         self.current.replace(item.clone());
         let Some(item) = item else { return };
         let f = item.file();
-        self.status.set_label("Loading…");
+        self.status.set_label(tr("Loading…"));
         let add = |title: &str, value: &str| {
             let r = adw::ActionRow::builder()
                 .title(title)
@@ -154,17 +156,17 @@ impl Preview {
                 .build();
             self.details.append(&r);
         };
-        add("Name", &f.name);
-        add(&format!("Recovery Chance: {}", f.chance.label()), &f.note);
-        add("Folder", if f.dir.is_empty() { "/" } else { &f.dir });
-        add("Size", &if f.size < 1024 { human_size(f.size) } else { format!("{} ({} bytes)", human_size(f.size), f.size) });
+        add(tr("Name"), &f.name);
+        add(&trf!("Recovery Chance: {}", tr(f.chance.label())), tr(&f.note));
+        add(tr("Folder"), if f.dir.is_empty() { "/" } else { &f.dir });
+        add(tr("Size"), &if f.size < 1024 { human_size(f.size) } else { trf!("{} ({} bytes)", human_size(f.size), f.size) });
         if let Some(t) = f.modified {
-            add("Modified", &format_time(t));
+            add(tr("Modified"), &format_time(t));
         }
-        add("Found As", f.origin.label());
+        add(tr("Found As"), tr(f.origin.label()));
         let parts = f.extents.iter().filter(|e| e.offset != SPARSE).count();
         if let Some(o) = f.first_offset() {
-            add("Location", &format!("Sector {}, {parts} fragment{}", o / 512, if parts == 1 { "" } else { "s" }));
+            add(tr("Location"), &if parts == 1 { trf!("Sector {}", o / 512) } else { trf!("Sector {}, {} fragments", o / 512, parts) });
         }
 
         let (src, file, turn) = (self.src.clone(), f.clone(), self.turn.get());
@@ -185,7 +187,7 @@ impl Preview {
                     stack.set_visible_child_name("text");
                 }
                 Ok(Content::Note(n)) => status.set_label(n),
-                Err(_) => status.set_label("No preview"),
+                Err(_) => status.set_label(tr("No preview")),
             }
         });
     }
@@ -195,7 +197,7 @@ impl Preview {
         let Some(item) = self.current.borrow().clone() else { return };
         // Programs carved from a damaged disk must not be started by a click.
         if matches!(item.file().ext.as_str(), "exe" | "elf" | "sh" | "desktop" | "jar" | "appimage" | "run" | "py" | "com" | "bat") {
-            ui.toast("Programs are not opened from here. Recover the file instead.");
+            ui.toast(tr("Programs are not opened from here. Recover the file instead."));
             return;
         }
         let dir = glib::user_runtime_dir().join("salvor-preview");
@@ -207,11 +209,11 @@ impl Preview {
             let _ = std::fs::remove_dir_all(&dir);
             let r = recover(&src, &[&file], &dir, &o, &Default::default(), &mut |_, _| {})?;
             let sub = dir.join(file.category.label());
-            anyhow::ensure!(r.recovered == 1, "the file could not be read");
+            anyhow::ensure!(r.recovered == 1, "{}", tr("the file could not be read"));
             let folder = std::fs::read_dir(sub)?.next().ok_or_else(|| anyhow::anyhow!("no output"))??.path();
             Ok(std::fs::read_dir(folder)?.next().ok_or_else(|| anyhow::anyhow!("no output"))??.path())
         };
-        ui.busy("Copying…", work, "Cannot Open the File", |ui, path| {
+        ui.busy(tr("Copying…"), work, tr("Cannot Open the File"), |ui, path| {
             let u = ui.clone();
             gtk::FileLauncher::new(Some(&gio::File::for_path(path))).launch(Some(&ui.window), gio::Cancellable::NONE, move |r| {
                 if let Err(e) = r {

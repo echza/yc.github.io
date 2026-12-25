@@ -4,6 +4,8 @@ use crate::ui::{ProgressDialog, Ui};
 use adw::prelude::*;
 use gtk::{gio, glib};
 use salvor_core::device::{self, Device};
+use salvor_core::i18n::tr;
+use salvor_core::trf;
 use salvor_core::util::human_size;
 use std::cell::RefCell;
 use std::path::Path;
@@ -13,38 +15,38 @@ pub fn page(ui: &Rc<Ui>) -> adw::NavigationPage {
     let view = adw::ToolbarView::new();
     let bar = adw::HeaderBar::new();
     let menu = gio::Menu::new();
-    menu.append(Some("_About Salvor"), Some("win.about"));
-    bar.pack_end(&gtk::MenuButton::builder().icon_name("open-menu-symbolic").tooltip_text("Menu").primary(true).menu_model(&menu).build());
+    menu.append(Some(tr("_About Salvor")), Some("win.about"));
+    bar.pack_end(&gtk::MenuButton::builder().icon_name("open-menu-symbolic").tooltip_text(tr("Menu")).primary(true).menu_model(&menu).build());
     view.add_top_bar(&bar);
 
     let prefs = adw::PreferencesPage::new();
     let intro = adw::PreferencesGroup::builder()
-        .title("Where Were the Files?")
-        .description("Stop using the disk now. Anything written to it can overwrite what you want back. Salvor only reads from it.")
+        .title(tr("Where Were the Files?"))
+        .description(tr("Stop using the disk now. Anything written to it can overwrite what you want back. Salvor only reads from it."))
         .build();
     prefs.add(&intro);
 
-    let other = adw::PreferencesGroup::builder().title("Files").build();
-    let image = row("Disk Image…", "Search a raw copy of a disk (.img, .dd, .raw, .iso)", "media-optical-symbolic");
+    let other = adw::PreferencesGroup::builder().title(tr("Files")).build();
+    let image = row(tr("Disk Image…"), tr("Search a raw copy of a disk (.img, .dd, .raw, .iso)"), "media-optical-symbolic");
     image.connect_activated(glib::clone!(
         #[strong]
         ui,
         move |_| {
             let u = ui.clone();
-            gtk::FileDialog::builder().title("Open Disk Image").build().open(Some(&ui.window), gio::Cancellable::NONE, move |r| {
+            gtk::FileDialog::builder().title(tr("Open Disk Image")).build().open(Some(&ui.window), gio::Cancellable::NONE, move |r| {
                 if let Some(p) = r.ok().and_then(|f| f.path()) {
                     u.open_source(p, None);
                 }
             });
         }
     ));
-    let session = row("Saved Session…", "Continue with the results of an earlier scan (.salvor)", "document-open-recent-symbolic");
+    let session = row(tr("Saved Session…"), tr("Continue with the results of an earlier scan (.salvor)"), "document-open-recent-symbolic");
     session.connect_activated(glib::clone!(
         #[strong]
         ui,
         move |_| {
             let u = ui.clone();
-            gtk::FileDialog::builder().title("Open Session").build().open(Some(&ui.window), gio::Cancellable::NONE, move |r| {
+            gtk::FileDialog::builder().title(tr("Open Session")).build().open(Some(&ui.window), gio::Cancellable::NONE, move |r| {
                 if let Some(p) = r.ok().and_then(|f| f.path()) {
                     u.open_session(p);
                 }
@@ -79,7 +81,7 @@ pub fn page(ui: &Rc<Ui>) -> adw::NavigationPage {
                 new.push(disk_group(&ui, d));
             }
             if devs.is_empty() {
-                new.push(adw::PreferencesGroup::builder().title("No Disks Found").description("Connect a disk or memory card, or open a disk image.").build());
+                new.push(adw::PreferencesGroup::builder().title(tr("No Disks Found")).description(tr("Connect a disk or memory card, or open a disk image.")).build());
             }
             new.iter().for_each(|g| prefs.add(g));
             prefs.add(&other);
@@ -124,12 +126,12 @@ fn disk_group(ui: &Rc<Ui>, d: &Device) -> adw::PreferencesGroup {
             sub.push(dev.fs.clone());
         }
         if let Some(m) = &dev.mount {
-            sub.push(format!("in use at {}", m.display()));
+            sub.push(trf!("in use at {}", m.display()));
         }
         let r = row(title, &sub.join(" · "), icon);
         let copy = gtk::Button::builder()
             .icon_name("edit-copy-symbolic")
-            .tooltip_text("Create a disk image. Recommended for failing disks.")
+            .tooltip_text(tr("Create a disk image. Recommended for failing disks."))
             .valign(gtk::Align::Center)
             .css_classes(["flat"])
             .build();
@@ -152,20 +154,20 @@ fn disk_group(ui: &Rc<Ui>, d: &Device) -> adw::PreferencesGroup {
         g.add(&r);
     };
     for (i, p) in d.partitions.iter().enumerate() {
-        let name = if p.label.is_empty() { format!("Partition {}", i + 1) } else { p.label.clone() };
+        let name = if p.label.is_empty() { trf!("Partition {}", i + 1) } else { p.label.clone() };
         add(p, &name);
     }
-    add(d, if d.partitions.is_empty() { "Disk" } else { "Entire Disk, Including Lost Partitions" });
+    add(d, if d.partitions.is_empty() { tr("Disk") } else { tr("Entire Disk, Including Lost Partitions") });
     g
 }
 
 fn create_image(ui: &Rc<Ui>, path: &Path) {
     let name = format!("{}.img", path.file_name().unwrap_or_default().to_string_lossy());
     let (u, path) = (ui.clone(), path.to_path_buf());
-    let dialog = gtk::FileDialog::builder().title("Save Disk Image").initial_name(name).build();
+    let dialog = gtk::FileDialog::builder().title(tr("Save Disk Image")).initial_name(name).build();
     dialog.save(Some(&ui.window), gio::Cancellable::NONE, move |r| {
         let Some(out) = r.ok().and_then(|f| f.path()) else { return };
-        let progress = ProgressDialog::new(&u, "Creating Disk Image");
+        let progress = ProgressDialog::new(&u, tr("Creating Disk Image"));
         let (tx, rx) = async_channel::bounded(4);
         let ctrl = progress.ctrl.clone();
         let target = out.clone();
@@ -178,9 +180,9 @@ fn create_image(ui: &Rc<Ui>, path: &Path) {
         glib::spawn_future_local(async move {
             while let Ok((done, total, bad)) = rx.recv().await {
                 progress.bar.set_fraction(done as f64 / total.max(1) as f64);
-                let mut t = format!("{} of {}", human_size(done), human_size(total));
+                let mut t = trf!("{} of {}", human_size(done), human_size(total));
                 if bad > 0 {
-                    t += &format!(" · {} unreadable", human_size(bad));
+                    t += &(" · ".to_string() + &trf!("{} unreadable", human_size(bad)));
                 }
                 progress.label.set_label(&t);
             }
@@ -188,21 +190,21 @@ fn create_image(ui: &Rc<Ui>, path: &Path) {
             progress.close().await;
             match r {
                 Ok(Ok(r)) if r.finished => {
-                    let mut msg = format!("Saved to {}.", out.display());
+                    let mut msg = trf!("Saved to {}.", out.display());
                     if !r.bad.is_empty() {
-                        msg += &format!("\n\n{} could not be read and was filled with zeros.", human_size(r.bad.total()));
+                        msg += &("\n\n".to_string() + &trf!("{} could not be read and was filled with zeros.", human_size(r.bad.total())));
                     }
-                    let d = adw::AlertDialog::new(Some("Disk Image Created"), Some(&msg));
-                    d.add_responses(&[("close", "_Close"), ("scan", "_Search the Image")]);
+                    let d = adw::AlertDialog::new(Some(tr("Disk Image Created")), Some(&msg));
+                    d.add_responses(&[("close", tr("_Close")), ("scan", tr("_Search the Image"))]);
                     d.set_response_appearance("scan", adw::ResponseAppearance::Suggested);
                     d.set_close_response("close");
                     let v = u.clone();
                     d.connect_response(Some("scan"), move |_, _| v.open_source(out.clone(), None));
                     d.present(Some(&u.window));
                 }
-                Ok(Ok(_)) => u.toast("Stopped. The image is incomplete."),
-                Ok(Err(e)) => u.error("Cannot Create the Image", &e),
-                Err(_) => u.error("Cannot Create the Image", &anyhow::anyhow!("internal error")),
+                Ok(Ok(_)) => u.toast(tr("Stopped. The image is incomplete.")),
+                Ok(Err(e)) => u.error(tr("Cannot Create the Image"), &e),
+                Err(_) => u.error(tr("Cannot Create the Image"), &anyhow::anyhow!(tr("internal error"))),
             }
         });
     });

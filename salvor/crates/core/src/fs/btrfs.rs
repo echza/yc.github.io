@@ -566,7 +566,7 @@ fn contents(sb: &Super, chunks: &[Chunk], item: &Item, f: &mut FoundFile) -> Opt
         }
         end = at + len;
         let Some(offset) = sb.map(chunks, disk) else {
-            f.note = "Part of its content lies on another device or cannot be located".into();
+            f.note = crate::i18n::mark("Part of its content lies on another device or cannot be located").into();
             continue;
         };
         if packing != Codec::None && (packed > 1 << 20 || full > 1 << 20) || skip > 1 << 50 {

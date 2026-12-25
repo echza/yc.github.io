@@ -5,6 +5,8 @@ use crate::ui::Ui;
 use adw::prelude::*;
 use gtk::glib;
 use salvor_core::custom::{self, Signature};
+use salvor_core::i18n::tr;
+use salvor_core::trf;
 use salvor_core::device::Device;
 use salvor_core::model::Category;
 use salvor_core::scan::{Mode, Options};
@@ -19,11 +21,11 @@ fn user_signatures() -> (Vec<Signature>, String) {
         Ok(t) => match custom::parse(&t) {
             Ok(s) => {
                 let n = s.len();
-                (s, format!("{n} loaded from {}", path.display()))
+                (s, trf!("{} loaded from {}", n, path.display()))
             }
-            Err(e) => (Vec::new(), format!("Ignored: {e:#}")),
+            Err(e) => (Vec::new(), trf!("Ignored: {}", format!("{e:#}"))),
         },
-        Err(_) => (Vec::new(), format!("None. Add your own in {}", path.display())),
+        Err(_) => (Vec::new(), trf!("None. Add your own in {}", path.display())),
     }
 }
 
@@ -45,23 +47,26 @@ pub fn page(ui: &Rc<Ui>, src: Arc<Source>, device: Option<Device>) -> adw::Navig
             head.add(&r);
         };
         if mounted {
-            warn("This Disk Is in Use", "Programs may overwrite deleted files at any moment. If possible, unmount it, or search it from another system.");
+            warn(
+                tr("This Disk Is in Use"),
+                tr("Programs may overwrite deleted files at any moment. If possible, unmount it, or search it from another system."),
+            );
         }
         if d.trim && !d.rotational {
             warn(
-                "This Drive Can Erase Deleted Files by Itself",
-                "Solid state drives usually blank deleted data within minutes (TRIM). No software can bring that back. Files marked as blank in the results are affected.",
+                tr("This Drive Can Erase Deleted Files by Itself"),
+                tr("Solid state drives usually blank deleted data within minutes (TRIM). No software can bring that back. Files marked as blank in the results are affected."),
             );
         }
     }
     prefs.add(&head);
 
-    let mode = adw::PreferencesGroup::builder().title("Method").build();
+    let mode = adw::PreferencesGroup::builder().title(tr("Method")).build();
     let deep = gtk::CheckButton::builder().active(true).valign(gtk::Align::Center).build();
     let quick = gtk::CheckButton::builder().group(&deep).valign(gtk::Align::Center).build();
     for (b, t, s) in [
-        (&deep, "Deep Scan", "Reads every sector. Needed after formatting, for lost partitions and damaged disks. Can take hours on large disks; results appear while it runs."),
-        (&quick, "Quick Scan", "Reads the file system only. Takes seconds, for files deleted recently from a working disk."),
+        (&deep, tr("Deep Scan"), tr("Reads every sector. Needed after formatting, for lost partitions and damaged disks. Can take hours on large disks; results appear while it runs.")),
+        (&quick, tr("Quick Scan"), tr("Reads the file system only. Takes seconds, for files deleted recently from a working disk.")),
     ] {
         let r = adw::ActionRow::builder().title(t).subtitle(s).activatable_widget(b).build();
         r.add_prefix(b);
@@ -69,7 +74,7 @@ pub fn page(ui: &Rc<Ui>, src: Arc<Source>, device: Option<Device>) -> adw::Navig
     }
     prefs.add(&mode);
 
-    let kinds = adw::PreferencesGroup::builder().title("File Types").description("Fewer types mean fewer unwanted results.").build();
+    let kinds = adw::PreferencesGroup::builder().title(tr("File Types")).description(tr("Fewer types mean fewer unwanted results.")).build();
     let flow = gtk::FlowBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .max_children_per_line(6)
@@ -79,28 +84,28 @@ pub fn page(ui: &Rc<Ui>, src: Arc<Source>, device: Option<Device>) -> adw::Navig
         .homogeneous(true)
         .build();
     let toggles: Vec<gtk::ToggleButton> =
-        Category::ALL.iter().map(|c| gtk::ToggleButton::builder().label(c.label()).active(true).build()).collect();
+        Category::ALL.iter().map(|c| gtk::ToggleButton::builder().label(tr(c.label())).active(true).build()).collect();
     toggles.iter().for_each(|t| flow.append(t));
     kinds.add(&flow);
     prefs.add(&kinds);
 
-    let adv = adw::PreferencesGroup::builder().title("Details").build();
+    let adv = adw::PreferencesGroup::builder().title(tr("Details")).build();
     let existing = adw::SwitchRow::builder()
-        .title("Include Existing Files")
-        .subtitle("Also list files that are not deleted, for example to copy everything off a failing disk")
+        .title(tr("Include Existing Files"))
+        .subtitle(tr("Also list files that are not deleted, for example to copy everything off a failing disk"))
         .build();
     let partial = adw::SwitchRow::builder()
-        .title("Keep Damaged Files")
-        .subtitle("List files of which only the beginning is readable")
+        .title(tr("Keep Damaged Files"))
+        .subtitle(tr("List files of which only the beginning is readable"))
         .active(true)
         .build();
     let step = adw::ComboRow::builder()
-        .title("Search Grid")
-        .subtitle("Positions at which files may start")
-        .model(&gtk::StringList::new(&["Every sector (512 bytes)", "Every 4 KiB block, fewer false hits"]))
+        .title(tr("Search Grid"))
+        .subtitle(tr("Positions at which files may start"))
+        .model(&gtk::StringList::new(&[tr("Every sector (512 bytes)"), tr("Every 4 KiB block, fewer false hits")]))
         .build();
     let (sigs, text) = user_signatures();
-    let custom = adw::ActionRow::builder().title("Custom Signatures").subtitle(glib::markup_escape_text(&text)).build();
+    let custom = adw::ActionRow::builder().title(tr("Custom Signatures")).subtitle(glib::markup_escape_text(&text)).build();
     adv.add(&existing);
     adv.add(&partial);
     adv.add(&step);
@@ -118,7 +123,7 @@ pub fn page(ui: &Rc<Ui>, src: Arc<Source>, device: Option<Device>) -> adw::Navig
     ));
 
     let start = gtk::Button::builder()
-        .label("Start Scan")
+        .label(tr("Start Scan"))
         .css_classes(["pill", "suggested-action"])
         .halign(gtk::Align::Center)
         .margin_top(12)
@@ -147,5 +152,5 @@ pub fn page(ui: &Rc<Ui>, src: Arc<Source>, device: Option<Device>) -> adw::Navig
     ));
     view.add_bottom_bar(&start);
     view.set_content(Some(&prefs));
-    adw::NavigationPage::builder().title("Scan Options").child(&view).build()
+    adw::NavigationPage::builder().title(tr("Scan Options")).child(&view).build()
 }

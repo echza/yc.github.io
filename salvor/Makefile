@@ -17,9 +17,15 @@ install:
 	install -Dm755 target/release/salvor-cli $(DEST)/bin/salvor-cli
 	install -Dm644 data/$(ID).desktop $(DEST)/share/applications/$(ID).desktop
 	install -Dm644 data/$(ID).svg $(DEST)/share/icons/hicolor/scalable/apps/$(ID).svg
+	install -Dm644 data/$(ID).metainfo.xml $(DEST)/share/metainfo/$(ID).metainfo.xml
+
+# Package for Debian, Ubuntu and relatives.
+deb: all
+	data/make-deb.sh
 
 uninstall:
 	rm -f $(DEST)/bin/salvor $(DEST)/bin/salvor-cli $(DEST)/share/applications/$(ID).desktop
+	rm -f $(DEST)/share/metainfo/$(ID).metainfo.xml
 	rm -f $(DEST)/share/icons/hicolor/scalable/apps/$(ID).svg
 
-.PHONY: all check e2e install uninstall
+.PHONY: all check e2e deb install uninstall

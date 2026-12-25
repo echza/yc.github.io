@@ -1,3 +1,4 @@
+use crate::i18n::mark;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
@@ -72,10 +73,10 @@ pub enum Origin {
 impl Origin {
     pub fn label(self) -> &'static str {
         match self {
-            Origin::Existing(_) => "Existing",
-            Origin::Deleted(_) => "Deleted",
-            Origin::Lost(_) => "Formatted / lost",
-            Origin::Carved => "Signature",
+            Origin::Existing(_) => mark("Existing"),
+            Origin::Deleted(_) => mark("Deleted"),
+            Origin::Lost(_) => mark("Formatted / lost"),
+            Origin::Carved => mark("Signature"),
         }
     }
 }
@@ -92,10 +93,10 @@ pub enum Chance {
 impl Chance {
     pub fn label(self) -> &'static str {
         match self {
-            Chance::High => "High",
-            Chance::Medium => "Medium",
-            Chance::Low => "Low",
-            Chance::Lost => "Overwritten",
+            Chance::High => mark("High"),
+            Chance::Medium => mark("Medium"),
+            Chance::Low => mark("Low"),
+            Chance::Lost => mark("Overwritten"),
         }
     }
 }
@@ -122,12 +123,12 @@ impl Category {
 
     pub fn label(self) -> &'static str {
         match self {
-            Category::Picture => "Pictures",
-            Category::Video => "Videos",
-            Category::Audio => "Audio",
-            Category::Document => "Documents",
-            Category::Archive => "Archives",
-            Category::Other => "Other",
+            Category::Picture => mark("Pictures"),
+            Category::Video => mark("Videos"),
+            Category::Audio => mark("Audio"),
+            Category::Document => mark("Documents"),
+            Category::Archive => mark("Archives"),
+            Category::Other => mark("Other"),
         }
     }
 

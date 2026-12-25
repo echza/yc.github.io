@@ -40,10 +40,10 @@ pub fn save(path: &Path, src: &Source, result: &ScanResult) -> Result<()> {
 }
 
 pub fn load(path: &Path) -> Result<Session> {
-    let f = File::open(path).with_context(|| format!("cannot open {}", path.display()))?;
+    let f = File::open(path).with_context(|| crate::trf!("cannot open {}", path.display()))?;
     let s: Session = serde_json::from_reader(BufReader::new(GzDecoder::new(BufReader::new(f))))
-        .context("this is not a Salvor session file")?;
-    ensure!(s.version == VERSION, "session was written by another version of Salvor");
+        .context(crate::i18n::tr("this is not a Salvor session file"))?;
+    ensure!(s.version == VERSION, "{}", crate::i18n::tr("session was written by another version of Salvor"));
     Ok(s)
 }
 
@@ -51,7 +51,7 @@ impl Session {
     /// Refuses to apply saved offsets to a different medium.
     pub fn verify(&self, src: &Source) -> Result<()> {
         if src.size != self.source_size || !src.is_same_medium(&self.fingerprint) {
-            bail!("{} is not the medium this session was made from, or most of it has been overwritten since", src.path.display());
+            bail!(crate::trf!("{} is not the medium this session was made from, or most of it has been overwritten since", src.path.display()));
         }
         Ok(())
     }

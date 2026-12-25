@@ -1,6 +1,8 @@
+use crate::i18n::tr;
 use crate::model::{Ctrl, FoundFile};
 use crate::source::{Data, FileData, Source};
 use crate::util::{format_time, hex, safe_component};
+use crate::trf;
 use anyhow::{ensure, Context, Result};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
@@ -56,15 +58,15 @@ pub fn recover(
 ) -> Result<RecoverReport> {
     ensure!(
         opts.allow_same_disk || !crate::device::on_same_disk(&src.path, dest),
-        "The destination is on the disk you are recovering from. Writing there would destroy the files you want back. \
-         Choose a folder on another disk."
+        "{}",
+        tr("The destination is on the disk you are recovering from. Writing there would destroy the files you want back. Choose a folder on another disk.")
     );
     let need: u64 = files.iter().map(|f| f.size).sum();
     if let Some(free) = crate::device::free_space(dest) {
         let size = crate::util::human_size;
-        ensure!(free > need, "Not enough free space: {} needed, {} available.", size(need), size(free));
+        ensure!(free > need, trf!("Not enough free space: {} needed, {} available.", size(need), size(free)));
     }
-    fs::create_dir_all(dest).with_context(|| format!("cannot create {}", dest.display()))?;
+    fs::create_dir_all(dest).with_context(|| trf!("cannot create {}", dest.display()))?;
     let report_path = unique(&dest.join("salvor-report.csv"));
     let mut csv = BufWriter::new(File::create(&report_path)?);
     writeln!(csv, "status,saved as,original path,size,modified,method,chance,sha256,note")?;
@@ -103,7 +105,7 @@ pub fn recover(
                 let full = e.downcast_ref::<std::io::Error>().is_some_and(|e| e.raw_os_error() == Some(libc::ENOSPC));
                 if full {
                     csv.flush()?;
-                    return Err(e.context("The destination is full"));
+                    return Err(e.context(tr("The destination is full")));
                 }
                 rep.failed.push((f.full_path(), format!("{e:#}")));
                 ("failed", format!("{e:#}"))

@@ -30,7 +30,7 @@ const SECTOR: usize = 512;
 
 impl Source {
     pub fn open(path: &Path) -> Result<Self> {
-        let file = File::open(path).with_context(|| format!("cannot open {}", path.display()))?;
+        let file = File::open(path).with_context(|| crate::trf!("cannot open {}", path.display()))?;
         Self::from_file(file, path)
     }
 
@@ -44,9 +44,9 @@ impl Source {
         } else if meta.is_file() {
             meta.len()
         } else {
-            anyhow::bail!("{} is not a disk or an image file", path.display());
+            anyhow::bail!(crate::trf!("{} is not a disk or an image file", path.display()));
         };
-        anyhow::ensure!(size > 0, "{} is empty or has no medium", path.display());
+        anyhow::ensure!(size > 0, crate::trf!("{} is empty or has no medium", path.display()));
         Ok(Source { file, path: path.to_path_buf(), size, is_device, bad: Mutex::default() })
     }
 
