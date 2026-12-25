@@ -1,6 +1,6 @@
 //! Saved backup plans and their systemd schedules.
 use crate::backup::*;
-use crate::device;
+use crate::device::{self, Mounted};
 use crate::files::*;
 use crate::repo::*;
 use crate::util::*;
@@ -322,11 +322,56 @@ impl Job {
         }
         res
     }
+    /// The vault's folder. A plan started by plugging in a drive runs before that drive is mounted, so
+    /// this gives the desktop some time, then uses the drive wherever it is or mounts it itself.
+    fn find_vault(&self, own: &mut Option<(Mounted, Scratch)>, ctl: &Ctl) -> Result<PathBuf> {
+        let vault = PathBuf::from(&self.vault);
+        let When::Attach { uuid } = &self.when else { return Ok(vault) };
+        let sources = || match &self.what {
+            What::Files { paths, .. } => paths.iter().all(|p| Path::new(p).exists()),
+            What::Disk { .. } => true,
+        };
+        let wait: u64 = std::env::var("SECTORA_MOUNT_WAIT").ok().and_then(|s| s.parse().ok()).unwrap_or(20);
+        for i in 0..=wait * 2 {
+            if Repo::exists(&vault) && sources() {
+                return Ok(vault);
+            }
+            ctl.check()?;
+            if i == 0 {
+                ctl.info("Waiting for the drive to be mounted");
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+        }
+        if Repo::exists(&vault) {
+            return Ok(vault); // the backup itself reports the missing source
+        }
+        let tag = format!("UUID={uuid}");
+        let at = run("findmnt", &["-no", "TARGET", "-S", &tag]).ok().and_then(|t| t.lines().next().map(PathBuf::from));
+        let at = match at {
+            Some(p) => p,
+            None => {
+                let s = Scratch::new("vault")?;
+                let m = Mounted::new(Path::new(&tag), &s.0, "rw,nosuid,nodev").context("the drive with the vault cannot be mounted")?;
+                let p = s.0.clone();
+                *own = Some((m, s));
+                p
+            }
+        };
+        // Only the mount point differs, so the end of the known path is the same.
+        let parts: Vec<_> = vault.components().skip(1).collect();
+        (0..=parts.len())
+            .map(|i| at.join(parts[i..].iter().collect::<PathBuf>()))
+            .find(|p| Repo::exists(p))
+            .with_context(|| format!("no vault {} on the connected drive", vault.display()))
+    }
     fn run_inner(&self, password: Option<&str>, ctl: &Ctl) -> Result<Summary> {
         ctl.set_limit(self.limit);
         self.hook(&self.pre, "start", ctl).context("the backup was not started")?;
         let stored = self.password()?;
-        let repo = Arc::new(Repo::open(Path::new(&self.vault), password.or(stored.as_deref()))?);
+        // Dropped after the repository, which may live on it.
+        let mut own_mount = None;
+        let vault = self.find_vault(&mut own_mount, ctl)?;
+        let repo = Arc::new(Repo::open(&vault, password.or(stored.as_deref()))?);
         let mode = self.next_mode(&repo)?;
         let sum = match &self.what {
             What::Disk { path, partitions } => backup_disk(

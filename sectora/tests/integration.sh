@@ -187,7 +187,33 @@ X
   [ "$(cat "$W/pre" "$W/post" | xargs)" = "t1 success" ] || die hooks; S versions "$W/copy" > "$W/out"; [ "$(grep -c files "$W/out")" = 2 ] || die "retention: $(cat "$W/out")"; grep -q full "$W/out" || die "chain"
   S -y job delete t1 >/dev/null; [ -z "$(ls "$W/units")" ] || die "unit left"; ok "plan: schedule, hooks, chain, retention, replication"
 }
-ALL="disk resize mbr live mount tools"
+offsite() { # NAME, DESTINATION PREFIX, LOCAL FOLDER it leads to
+  local d="$3"
+  S replicate "$W/ov" "$2/new/copy" >/dev/null 2>"$W/err" || die "$1: $(cat "$W/err")"; S verify "$d/new/copy" >/dev/null 2>&1 || die "$1: copy is damaged"
+  touch "$d/new/copy/packs/stale"; S replicate "$W/ov" "$2/new/copy" >/dev/null 2>"$W/err" || die "$1 again: $(cat "$W/err")"
+  [ ! -e "$d/new/copy/packs/stale" ] || die "$1: extra file kept"
+  mkdir -p "$d/mine"; echo precious > "$d/mine/file"
+  ! S replicate "$W/ov" "$2/mine" >/dev/null 2>"$W/err" && grep -q "other files" "$W/err" || die "$1: foreign folder accepted: $(cat "$W/err")"
+  ! S replicate "$W/ov2" "$2/new/copy" >/dev/null 2>"$W/err" && grep -q "different vault" "$W/err" || die "$1: foreign vault accepted: $(cat "$W/err")"
+  [ "$(cat "$d/mine/file")" = precious ] || die "$1: foreign file lost"
+  ok "off-site copy: $1"
+}
+t_offsite() {
+  S init "$W/ov" >/dev/null; S init "$W/ov2" >/dev/null; S backup-files "$PWD/core" --vault "$W/ov" >/dev/null 2>&1
+  mkdir "$W/o1" "$W/o2" "$W/o3"; offsite folder "$W/o1" "$W/o1"
+  if command -v rclone >/dev/null; then
+    export RCLONE_CONFIG_FAKE_TYPE=alias RCLONE_CONFIG_FAKE_REMOTE=$W/o2; offsite rclone rclone:fake: "$W/o2"
+  else echo "  skip: rclone"; fi
+  if [ -x /usr/sbin/sshd ] && command -v rsync >/dev/null; then
+    local port=$((20000 + RANDOM % 20000)); mkdir -p /run/sshd
+    ssh-keygen -qt ed25519 -N '' -f "$W/hk"; ssh-keygen -qt ed25519 -N '' -f "$W/uk"
+    /usr/sbin/sshd -D -e -f /dev/null -p $port -h "$W/hk" -o ListenAddress=127.0.0.1 -o AuthorizedKeysFile="$W/uk.pub" -o StrictModes=no -o PidFile=none 2>"$W/sshd" & BG=$!
+    export RSYNC_RSH="ssh -p $port -i $W/uk -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR"
+    sleep 1; offsite ssh "ssh:127.0.0.1:$W/o3" "$W/o3"; kill $BG; wait $BG || true; BG=
+    ! S replicate "$W/ov" "ssh:127.0.0.1:$W/o3/new/copy" >/dev/null 2>"$W/err" && grep -q "cannot reach" "$W/err" || die "offline server: $(cat "$W/err")"
+  else echo "  skip: ssh"; fi
+}
+ALL="disk resize mbr live mount tools offsite"
 if [ $# -eq 1 ]; then echo "[$1]"; "t_$1"; exit; fi
 rc=0; pids=(); for s in ${@:-$ALL}; do "$0" "$s" > "$W/log.$s" 2>&1 & pids+=($!:$s); done
 for p in "${pids[@]}"; do wait "${p%%:*}" || { rc=1; echo "FAILED: ${p#*:}"; }; cat "$W/log.${p#*:}"; done

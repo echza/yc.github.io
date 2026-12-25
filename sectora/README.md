@@ -16,7 +16,7 @@ advertise, without an account or a subscription.
 | Full, incremental, differential | Any version can be deleted without breaking others |
 | Compression, encryption | zstd; AES-256-GCM with an Argon2id-protected key; deduplication |
 | File and folder backup | Exclusions, permissions, ACLs/xattrs, hard links, sparse files |
-| Scheduling | Daily, weekly, monthly, or when a USB drive is connected (systemd); hooks before and after |
+| Scheduling | Daily, weekly, monthly, or when a USB drive is connected (systemd; the drive is mounted if the desktop has not done so); hooks before and after |
 | Retention | Newest/daily/weekly/monthly/yearly, age; pinned versions |
 | Verification | Checks every block; can run after each backup |
 | Restore to a smaller or larger drive | Shrinks ext, NTFS, btrfs; grows those and XFS |
@@ -27,7 +27,7 @@ advertise, without an account or a subscription.
 | Browse images, instant VM boot | Read-only mount; start an image in QEMU with changes discarded |
 | Export to virtual disks | raw, qcow2, VHDX, VMDK, VDI |
 | Ransomware protection | Suspends programs that mass-encrypt watched folders; backup files can be made immutable |
-| Off-site copy (3-2-1) | Folder, SSH (rsync) or any rclone cloud remote |
+| Off-site copy (3-2-1) | Folder, SSH (rsync) or any rclone cloud remote. Refuses a destination that holds anything but an earlier copy of the same vault |
 | Folder sync, archive old files, drive erase, drive health | Included |
 | Notifications | Desktop, e-mail, webhook |
 

@@ -313,10 +313,8 @@ impl Drop for Scratch {
                 }
             }
         }
-        let mounted = std::fs::read_to_string("/proc/self/mounts")
-            .unwrap_or_default()
-            .contains(self.0.to_string_lossy().as_ref());
-        if !mounted {
+        let free = std::fs::read_to_string("/proc/self/mounts").is_ok_and(|m| !m.contains(self.0.to_string_lossy().as_ref()));
+        if free {
             tidy(&self.0);
             let _ = std::fs::remove_dir(&self.0);
         }

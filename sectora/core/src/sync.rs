@@ -172,19 +172,94 @@ pub fn sync(a: &Path, b: &Path, mode: SyncMode, exclude: &[String], dry: bool, c
     Ok(rep)
 }
 
+/// Files that a copy never sends or deletes.
+const SKIP: [&str; 2] = ["*.lock", "lost+found"];
+
+fn vault_id(p: &Path) -> Result<String> {
+    let v: serde_json::Value = serde_json::from_slice(&std::fs::read(p)?).context("damaged vault.json")?;
+    Ok(v["id"].as_str().context("damaged vault.json")?.into())
+}
+
+/// The names in the top folder of a destination; none if it does not exist yet.
+fn list_remote(tool: &str, at: &str) -> Result<Vec<String>> {
+    let r = if tool == "rclone" { run("rclone", &["lsf", "--", at]) } else { run("rsync", &["--list-only", "--", at]) };
+    match r {
+        // rsync prints mode, size, date, time and name.
+        Ok(t) if tool == "rsync" => Ok(t.lines().filter_map(|l| l.split_whitespace().nth(4)).map(Into::into).collect()),
+        Ok(t) => Ok(t.lines().map(Into::into).collect()),
+        Err(e) if ["directory not found", "No such file or directory (2)"].iter().any(|m| format!("{e:#}").contains(m)) => Ok(vec![]),
+        Err(e) => Err(e.context("cannot reach the off-site destination")),
+    }
+}
+
 /// Copies a finished vault to a second place: folder, `ssh:host:path` or `rclone:remote:path`.
+///
+/// Files missing in the vault are deleted there, so the destination must be empty or an earlier copy.
 pub fn replicate(vault: &Path, dest: &str, ctl: &Ctl) -> Result<()> {
-    if !crate::repo::Repo::exists(vault) {
+    let main = vault.join("vault.json");
+    if !main.is_file() {
         bail!("no vault in {}", vault.display());
     }
+    let id = vault_id(&main)?;
     ctl.begin("Replicating off-site", 0);
+    let main = main.to_string_lossy().into_owned();
+    let remote = dest.strip_prefix("rclone:").map(|r| ("rclone", r)).or(dest.strip_prefix("ssh:").map(|r| ("rsync", r)));
+    if remote.is_some_and(|(_, r)| !r.contains(':')) {
+        bail!("the destination must look like ssh:user@host:path or rclone:remote:path");
+    }
+    // "host:" stays as it is: with a slash it would mean the root folder.
+    let base = remote.map(|(t, r)| (t, if r.ends_with([':', '/']) { r.to_string() } else { format!("{r}/") }));
+    let names = match &base {
+        Some((tool, at)) => list_remote(tool, at)?,
+        None => match std::fs::read_dir(dest) {
+            Ok(d) => d.map(|e| Ok(e?.file_name().to_string_lossy().into_owned())).collect::<Result<_>>()?,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => vec![],
+            Err(e) => return Err(e).context("cannot read the destination"),
+        },
+    };
+    let names: Vec<_> = names.iter().map(|n| n.trim_end_matches('/')).filter(|n| !matches!(*n, "." | "lost+found") && !n.ends_with(".lock")).collect();
+    if names.contains(&"vault.json") {
+        let there = match &base {
+            None => vault_id(&Path::new(dest).join("vault.json")),
+            Some((tool, at)) => {
+                let t = crate::restore::work_dir("replica")?;
+                let f = t.0.join("vault.json");
+                let to = f.to_string_lossy();
+                run(tool, &[if *tool == "rclone" { "copyto" } else { "-t" }, "--", &format!("{at}vault.json"), &to])?;
+                vault_id(&f)
+            }
+        };
+        if there.context("cannot identify the vault at the destination")? != id {
+            bail!("the destination holds a different vault, which this copy would delete");
+        }
+    } else if !names.is_empty() {
+        bail!("the destination contains other files, which this copy would delete; choose an empty folder");
+    }
+    // The first file marks the folder, so that an interrupted copy can be continued.
+    let first = names.is_empty();
     let src = format!("{}/", vault.canonicalize()?.display());
-    if let Some(r) = dest.strip_prefix("rclone:") {
-        run("rclone", &["sync", "--exclude", "*.lock", "--", &src, r])?;
-    } else if let Some(r) = dest.strip_prefix("ssh:") {
-        run("rsync", &["-a", "--delete-after", "--exclude=*.lock", "--", &src, r])?;
-    } else {
-        sync(vault, Path::new(dest), SyncMode::Mirror, &["*.lock".into()], false, ctl)?;
+    match &base {
+        Some(("rclone", at)) => {
+            if first {
+                run("rclone", &["copyto", "--", &main, &format!("{at}vault.json")])?;
+            }
+            let ex = SKIP.map(|s| format!("--exclude={s}"));
+            run("rclone", &["sync", &ex[0], "--exclude=/lost+found/**", "--", &src, at])?;
+        }
+        Some((_, at)) => {
+            if first {
+                run("rsync", &["-a", "--mkpath", "--", &main, at])?;
+            }
+            let ex = SKIP.map(|s| format!("--exclude={s}"));
+            run("rsync", &["-a", "--delete-after", &ex[0], &ex[1], "--", &src, at])?;
+        }
+        None => {
+            if first {
+                std::fs::create_dir_all(dest)?;
+                std::fs::copy(&main, Path::new(dest).join("vault.json"))?;
+            }
+            sync(vault, Path::new(dest), SyncMode::Mirror, &SKIP.map(String::from), false, ctl)?;
+        }
     }
     ctl.finish();
     Ok(())
