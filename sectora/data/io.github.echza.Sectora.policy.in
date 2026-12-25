@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Sectora</vendor>
+  <icon_name>io.github.echza.Sectora</icon_name>
+  <!-- The app keeps one helper running, so it asks once. The authorisation is
+       deliberately not kept: other programs must not reuse it. -->
+  <action id="io.github.echza.Sectora.helper">
+    <description>Read and write disks for backup and recovery</description>
+    <description xml:lang="tr">Yedekleme ve kurtarma için disklere erişim</description>
+    <message>Authentication is required to back up and restore disks</message>
+    <message xml:lang="tr">Diskleri yedeklemek ve geri yüklemek için kimlik doğrulaması gerekiyor</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@BINDIR@/sectora</annotate>
+  </action>
+</policyconfig>

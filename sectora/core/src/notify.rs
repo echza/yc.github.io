@@ -85,7 +85,7 @@ fn desktop(ok: bool, title: &str, body: &str) -> Result<()> {
 }
 
 fn mail(s: &Settings, title: &str, body: &str) -> Result<()> {
-    let from = if s.mail_from.is_empty() { &s.mail_to } else { &s.mail_from };
+    let from = if s.mail_from.is_empty() { s.mail_to.split(',').next().unwrap_or("").trim() } else { &s.mail_from };
     let mut m = Message::builder().from(from.parse::<Mailbox>().context("sender address")?).subject(title);
     for to in s.mail_to.split(',') {
         m = m.to(to.trim().parse::<Mailbox>().context("recipient address")?);

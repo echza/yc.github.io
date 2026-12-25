@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Sectora
+GenericName=Backup and Recovery
+GenericName[tr]=Yedekleme ve Kurtarma
+Comment=Image, back up, restore and clone disks
+Comment[tr]=Diskleri yedekleyin, geri yükleyin ve klonlayın
+Exec=sectora-gui
+Icon=io.github.echza.Sectora
+Terminal=false
+Categories=GTK;Utility;Archiving;
+Keywords=backup;restore;image;clone;disk;recovery;yedek;
+StartupNotify=true

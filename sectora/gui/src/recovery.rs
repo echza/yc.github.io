@@ -19,11 +19,20 @@ pub fn build(ui: &Ui) -> gtk::Widget {
     h.append(&add);
     g.set_header_suffix(Some(&h));
     g.add(&pick);
-    let tools = gtk::Box::builder().spacing(6).homogeneous(true).margin_top(12).build();
+    let tools = gtk::FlowBox::builder()
+        .homogeneous(true)
+        .column_spacing(6)
+        .row_spacing(6)
+        .min_children_per_line(2)
+        .max_children_per_line(5)
+        .selection_mode(gtk::SelectionMode::None)
+        .margin_top(12)
+        .build();
     let (check, clean, lock, guard, off) =
         (button("Verify all", ""), button("Clean up…", ""), button("Password…", ""), button("Write protection…", ""), button("Off-site copy…", ""));
     for x in [&check, &clean, &lock, &guard, &off] {
-        tools.append(x);
+        let c = gtk::FlowBoxChild::builder().child(x).focusable(false).build();
+        tools.append(&c);
     }
     b.append(&g);
     b.append(&tools);
@@ -478,10 +487,18 @@ fn restore_files(ui: Ui, vault: String, id: String) {
             let (ui, vault, id, g, here, picked, rows, show, count) =
                 (ui.clone(), vault.clone(), id.clone(), g.clone(), here.clone(), picked.clone(), rows.clone(), show.clone(), count.clone());
             go(async move {
-                let r = match ui.vault_call(&vault, args!["ls", vault, id, path]).await {
-                    Some(Ok(v)) => v,
-                    Some(Err(e)) => return ui.error("Cannot list files", &e),
-                    None => return,
+                let mut path = path;
+                let r = loop {
+                    let r = match ui.vault_call(&vault, args!["ls", vault, id, path]).await {
+                        Some(Ok(v)) => v,
+                        Some(Err(e)) => return ui.error("Cannot list files", &e),
+                        None => return,
+                    };
+                    // On opening, skip past folders that only lead to the backed-up one.
+                    match r.as_array().map(Vec::as_slice) {
+                        Some([x]) if x["dir"] == true && rows.borrow().is_empty() => path = s(&x["path"]),
+                        _ => break r,
+                    }
                 };
                 *here.borrow_mut() = path.clone();
                 g.set_title(&gtk::glib::markup_escape_text(&path));

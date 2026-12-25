@@ -342,7 +342,7 @@ fn universal(ui: Ui) {
 
 fn guard(ui: Ui) {
     let (d, p, ok) = form("Ransomware guard", "Start", "suggested-action");
-    let g = group("", "Runs until you cancel its task or close Sectora. Decoy files are placed in the folder. To protect it permanently, enable the sectora-guard service.");
+    let g = group("", "Runs until you cancel its task or close Sectora. Decoy files are placed in the folder. To protect it permanently, enable the sectora-guard service (see README).");
     let f = folder_entry(&ui, "Folder to protect", &gtk::glib::home_dir().display().to_string());
     let stop = switch("Suspend suspicious programs", "Otherwise they are only reported", true);
     let n = spin("Sensitivity", "Suspicious files within 20 seconds before it reacts", 8.0, 100.0);
@@ -378,6 +378,7 @@ fn sync(ui: Ui) {
     let g = group("", "");
     let (a, b) = (folder_entry(&ui, "Source", ""), folder_entry(&ui, "Target", ""));
     let m = combo("Mode", &["Update: copy new and changed files", "Mirror: also delete extra files in the target", "Two-way: newest file wins"]);
+    m.set_use_subtitle(true);
     let x = entry("Skip (comma-separated patterns)", "");
     g.add(&a);
     g.add(&b);
@@ -523,7 +524,9 @@ pub fn activity(ui: &Ui) -> gtk::Widget {
                 let i = gtk::Image::from_icon_name(if ok { "emblem-ok-symbolic" } else { "dialog-warning-symbolic" });
                 i.update_property(&[gtk::accessible::Property::Label(if ok { "Successful" } else { "Failed" })]);
                 r.add_prefix(&i);
-                r.add_suffix(&label(&when(&a["time"]), "dim-label"));
+                let l = label(&when(&a["time"]), "dim-label");
+                l.set_wrap(false);
+                r.add_suffix(&l);
                 g.add(&r);
             }
             b.append(&g);

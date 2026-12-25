@@ -6,12 +6,12 @@ cd "$(dirname "$0")/.."
 BIN=${BIN:-$PWD/target/debug/sectora}
 W=$(mktemp -d "${TMPDIR:-/var/tmp}/sectora-it.XXXXXX")
 export SECTORA_CONFIG_DIR=$W/conf SECTORA_STATE_DIR=$W/state SECTORA_WORK_DIR=$W SECTORA_SHOW_LOOP=1
-LOOPS=()
+declare -A LOOPS # attached by this section; released ones may belong to another by now
 cleanup() {
   set +e
   [ -n "${BG:-}" ] && kill "$BG" 2>/dev/null; wait 2>/dev/null
   grep -o " $W[^ ]*" /proc/mounts | sort -r | xargs -r umount 2>/dev/null
-  for l in "${LOOPS[@]}"; do partx -d "$l" 2>/dev/null; losetup -d "$l" 2>/dev/null; done
+  for l in "${!LOOPS[@]}"; do partx -d "$l" 2>/dev/null; losetup -d "$l" 2>/dev/null; done
   rm -rf --one-file-system "$W"
 }
 trap cleanup EXIT
@@ -19,12 +19,12 @@ ok() { echo "  ok: $*"; }
 die() { echo "  FAIL: $*"; exit 1; }
 S() { "$BIN" "$@"; }
 attach() { # FILE, sets L
-  L=$(losetup -fP --show "$1"); LOOPS+=("$L")
+  L=$(losetup -fP --show "$1"); LOOPS[$L]=1
   # Some kernels are built without partition table support; partx adds the nodes then.
   [ -b "${L}p1" ] || partx -a "$L"
   for _ in $(seq 20); do [ -b "${L}p1" ] && break; sleep .1; done
 }
-detach() { partx -d "$1" 2>/dev/null || true; losetup -d "$1"; }
+detach() { partx -d "$1" 2>/dev/null || true; unset "LOOPS[$1]"; losetup -d "$1"; }
 fill() { # random content including a deleted file
   local i
   mkdir -p "$1/docs/deep"
@@ -64,7 +64,7 @@ check_disk() { # FILE: every filesystem is consistent and holds the same files
   e2fsck -fn "${L}p2" >/dev/null 2>&1 || die "e2fsck p2"
   ntfsresize -f -i "${L}p3" >/dev/null 2>&1 || die "ntfs check"
   xfs_repair -n "${L}p4" >/dev/null 2>&1 || die "xfs_repair"
-  btrfs check --readonly "${L}p5" >/dev/null 2>&1 || die "btrfs check"
+  btrfs check --readonly "${L}p5" >"$W/btrfs" 2>&1 || die "btrfs check: $(cat "$W/btrfs"; dmesg | tail -5)"
   [ "$(blkid -p -o value -s LABEL "${L}p6")" = swp ] || die "swap label"
   e2fsck -fn "${L}p7" >/dev/null 2>&1 || die "e2fsck p7"
   [ "$(fat_sums "${L}p1")" = "$(cat "$W/sum1")" ] || die "FAT contents differ"
@@ -92,7 +92,9 @@ X
   ok "incremental is small"
   truncate -s 1600M "$W/same.img"; S -y restore-disk "$W/v" latest "$W/same.img" >/dev/null 2>&1; check_disk "$W/same.img"
   cmp -n 440 "$W/src.img" "$W/same.img" || die "boot code"
-  [ "$(sfdisk -d "$W/src.img" | tail -n +5 | sed 's/.*: //')" = "$(sfdisk -d "$W/same.img" | tail -n +5 | sed 's/.*: //')" ] || die "table differs"
+  # The first usable sector is only a hint in the header; everything else must match.
+  tab() { sfdisk -d "$1" | grep -v '^\(device\|first-lba\):' | sed 's/^.*img\([0-9]\)/\1/'; }
+  [ "$(tab "$W/src.img")" = "$(tab "$W/same.img")" ] || die "table differs: $(diff <(tab "$W/src.img") <(tab "$W/same.img"))"
   ok "restore to the same size, identical partition table"
   S -y restore-disk "$W/v" latest "$W/same.img" --delta >/dev/null 2>&1; check_disk "$W/same.img"; ok "delta restore"
   cp "$W/v" "$W/v2" -r; S export "$W/v" latest "$W/x.qcow2" >/dev/null 2>&1; qemu-img check -q "$W/x.qcow2"; qemu-img convert -O raw "$W/x.qcow2" "$W/x.img"; check_disk "$W/x.img"; ok "qcow2 export"

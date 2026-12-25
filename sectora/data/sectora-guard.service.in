@@ -1,0 +1,13 @@
+[Unit]
+Description=Sectora ransomware guard
+Documentation=https://github.com/echza/yc.github.io/tree/HEAD/sectora
+
+[Service]
+# Change the folders with: systemctl edit sectora-guard
+Environment=SECTORA_GUARD_FOLDERS=/home
+ExecStart=@BINDIR@/sectora guard $SECTORA_GUARD_FOLDERS
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
