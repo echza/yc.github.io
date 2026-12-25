@@ -35,15 +35,17 @@ const INIT: &str = r#"#!/usr/bin/busybox sh
 /usr/bin/busybox mount -t tmpfs -o mode=755 run /run
 /usr/bin/busybox --install -s /usr/local/bb
 export PATH=/usr/sbin:/usr/bin:/usr/local/bb HOME=/root TERM=linux
+# Busybox prefers its own applets over PATH, and its modprobe cannot read compressed modules.
+MP=/usr/sbin/modprobe; [ -x $MP ] || MP=/usr/bin/modprobe
 ln -sf /proc/self/mounts /etc/mtab
 [ -d /sys/firmware/efi ] && mount -t efivarfs efivarfs /sys/firmware/efi/efivars 2>/dev/null
 echo "Starting Sectora Rescue, detecting hardware..."
 for pass in 1 2 3; do
-  find /sys/devices -name modalias -exec cat {} + 2>/dev/null | sort -u | xargs -r -n 40 modprobe -qab 2>/dev/null
+  find /sys/devices -name modalias -exec cat {} + 2>/dev/null | sort -u | xargs -r -n 40 $MP -qab 2>/dev/null
   sleep 1
 done
 for m in loop fuse ext4 xfs btrfs vfat exfat ntfs3 nls_iso8859-1 nls_cp437 nls_utf8 sd_mod sr_mod usb_storage uas usbhid hid_generic atkbd dm_mod dm_crypt; do
-  modprobe -qb $m 2>/dev/null
+  $MP -qb $m 2>/dev/null
 done
 sleep 2
 command -v lvm >/dev/null && lvm vgchange -ay >/dev/null 2>&1
@@ -56,7 +58,7 @@ while true; do
   case $? in
     10) sync; reboot -f ;;
     11) sync; poweroff -f ;;
-    *) echo; echo "Type 'exit' to return to the menu."; setsid cttyhack sh ;;
+    *) echo; echo "Type 'exit' to return to the menu."; if [ -x /usr/bin/bash ]; then setsid cttyhack /usr/bin/bash; else setsid cttyhack sh; fi ;;
   esac
 done
 "#;

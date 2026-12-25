@@ -88,6 +88,24 @@ pub fn adapt(disk: &Path, ctl: &Ctl) -> Result<String> {
         run("mount", &["--rbind", "--make-rslave", &format!("/{d}"), &t.to_string_lossy()])?;
         held.push(Mounted(t));
     }
+    // Without udev (rescue disk) these links are missing, and GRUB would then refer to
+    // the root partition by a device name that changes between computers.
+    for p in &l.parts {
+        let d = device::part_path(disk, p.number);
+        for (tag, dir) in [("UUID", "by-uuid"), ("PARTUUID", "by-partuuid")] {
+            let id = if tag == "UUID" {
+                run("blkid", &["-p", "-o", "value", "-s", tag, &d.to_string_lossy()]).unwrap_or_default().trim().to_string()
+            } else {
+                p.uuid.to_lowercase()
+            };
+            let link = Path::new("/dev/disk").join(dir).join(&id);
+            if !id.is_empty() && !id.contains('/') && !link.exists() {
+                std::fs::create_dir_all(link.parent().unwrap())?;
+                let _ = std::fs::remove_file(&link);
+                std::os::unix::fs::symlink(&d, &link)?;
+            }
+        }
+    }
     let root = m.to_string_lossy().into_owned();
     let has = |t: &str| ["usr/sbin", "usr/bin", "sbin", "bin"].iter().any(|d| m.join(d).join(t).exists());
     let inside = |args: &[&str]| -> Result<()> {
@@ -100,7 +118,14 @@ pub fn adapt(disk: &Path, ctl: &Ctl) -> Result<String> {
         let d = m.join("etc/initramfs-tools/conf.d");
         std::fs::create_dir_all(&d)?;
         std::fs::write(d.join("zz-sectora-universal"), "# Added by Sectora Universal Restore: include drivers for any hardware\nMODULES=most\n")?;
-        inside(&["update-initramfs", "-u", "-k", "all"])?;
+        // "-u -k all" would silently skip kernels whose image is missing.
+        for e in std::fs::read_dir(m.join("lib/modules"))?.flatten() {
+            let v = e.file_name().to_string_lossy().into_owned();
+            if m.join("boot").join(format!("vmlinuz-{v}")).exists() {
+                let how = if m.join("boot").join(format!("initrd.img-{v}")).exists() { "-u" } else { "-c" };
+                inside(&["update-initramfs", how, "-k", &v])?;
+            }
+        }
     } else if has("dracut") {
         let d = m.join("etc/dracut.conf.d");
         std::fs::create_dir_all(&d)?;

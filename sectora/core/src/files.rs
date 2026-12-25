@@ -75,7 +75,6 @@ pub fn backup_files(repo: Arc<Repo>, roots: &[PathBuf], o: &FileOptions, ctl: &C
 fn store(repo: Arc<Repo>, roots: &[PathBuf], key: String, only: Option<&[PathBuf]>, o: &FileOptions, ctl: &Ctl) -> Result<(Summary, Vec<Entry>)> {
     let _lock = repo.lock_write()?;
     let started = Instant::now();
-    let ex = Excludes::new(&o.exclude)?;
     let vault = repo.root.canonicalize()?;
     let names: Vec<String> = roots.iter().map(|r| r.display().to_string()).collect();
     let mut sum = Summary {
@@ -91,6 +90,9 @@ fn store(repo: Arc<Repo>, roots: &[PathBuf], key: String, only: Option<&[PathBuf
         }
     } else {
         for r in roots {
+            // Whoever picks /tmp/x wants it, even though /tmp/** is excluded by default.
+            let pats: Vec<String> = o.exclude.iter().filter(|p| Excludes::new(std::slice::from_ref(*p)).map_or(true, |e| !e.hit(r))).cloned().collect();
+            let ex = Excludes::new(&pats)?;
             let w = walkdir::WalkDir::new(r).same_file_system(o.one_file_system).sort_by_file_name();
             for e in w.into_iter().filter_entry(|e| !ex.hit(e.path()) && e.path() != vault) {
                 ctl.check()?;
@@ -208,6 +210,9 @@ fn store(repo: Arc<Repo>, roots: &[PathBuf], key: String, only: Option<&[PathBuf
     let have: HashSet<&[u8]> = entries.iter().map(|e| &e.path[..]).collect();
     let orphan = entries.iter().filter(|e| matches!(&e.kind, EntryKind::Hardlink(t) if !have.contains(&t[..]))).count();
     skipped += lost.load(SeqCst) + orphan as u64;
+    if !entries.iter().any(|e| e.kind != EntryKind::Dir) {
+        ctl.warn("This version contains no files. Check the selected folders and exclusions");
+    }
     if skipped > 0 {
         ctl.warn(format!("{skipped} item(s) could not be backed up"));
     }
@@ -512,6 +517,9 @@ mod tests {
         fs::set_permissions(src.join("a/one.txt"), fs::Permissions::from_mode(0o640)).unwrap();
         let r = Arc::new(Repo::init(&t.path().join("v"), &InitOptions::default()).unwrap());
         let s1 = backup_files(r.clone(), &[src.clone()], &opts(Mode::Incremental), &ctl).unwrap();
+        let own = FileOptions { exclude: vec![format!("{}/**", t.path().canonicalize().unwrap().display())], ..opts(Mode::Full) };
+        let r0 = Arc::new(Repo::init(&t.path().join("v0"), &InitOptions::default()).unwrap());
+        assert!(backup_files(r0, &[src.clone()], &own, &ctl).unwrap().data_size > 3_000_000, "an explicit root beats exclusions");
         fs::write(src.join("a/one.txt"), "ONE!").unwrap();
         let s2 = backup_files(r.clone(), &[src.clone()], &opts(Mode::Incremental), &ctl).unwrap();
         assert!(s2.stored_size < 1000 && s1.stored_size > 2_000_000);

@@ -252,7 +252,7 @@ impl Job {
         match &self.when {
             When::Manual => "Manual".into(),
             When::Calendar { expr } => match expr.split(' ').next() {
-                _ if expr.starts_with("*-*-* ") => format!("Daily at {}", &expr[6..]),
+                _ if expr.starts_with("*-*-* ") => format!("Daily at {}", expr[6..].strip_suffix(":00").unwrap_or(&expr[6..])),
                 _ if expr == "hourly" => "Every hour".into(),
                 _ => expr.clone(),
             },
@@ -384,7 +384,7 @@ mod tests {
         let (u, e) = j.units().unwrap();
         assert_eq!(e.unwrap(), "sectora-home.timer");
         assert!(u[1].1.contains("Persistent=true"));
-        assert_eq!(j.describe_when(), "Daily at 02:00:00");
+        assert_eq!(j.describe_when(), "Daily at 02:00");
         assert!(check_name("../x").is_err() && check_name("").is_err());
         assert_eq!(slug(" My Home / disk! "), "my-home-disk");
         let back: Job = serde_json::from_str(&serde_json::to_string(&j).unwrap()).unwrap();

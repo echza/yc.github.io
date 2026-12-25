@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["core", "cli"]
-default-members = ["core", "cli"]
+members = ["core", "cli", "gui"]
+default-members = ["core", "cli", "gui"]
 
 [workspace.package]
 version = "0.1.0"

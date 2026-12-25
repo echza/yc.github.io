@@ -11,7 +11,7 @@ cleanup() {
   set +e
   [ -n "${BG:-}" ] && kill "$BG" 2>/dev/null; wait 2>/dev/null
   grep -o " $W[^ ]*" /proc/mounts | sort -r | xargs -r umount 2>/dev/null
-  for l in "${LOOPS[@]}"; do losetup -d "$l" 2>/dev/null; done
+  for l in "${LOOPS[@]}"; do partx -d "$l" 2>/dev/null; losetup -d "$l" 2>/dev/null; done
   rm -rf --one-file-system "$W"
 }
 trap cleanup EXIT
@@ -24,7 +24,7 @@ attach() { # FILE, sets L
   [ -b "${L}p1" ] || partx -a "$L"
   for _ in $(seq 20); do [ -b "${L}p1" ] && break; sleep .1; done
 }
-detach() { losetup -d "$1"; }
+detach() { partx -d "$1" 2>/dev/null || true; losetup -d "$1"; }
 fill() { # random content including a deleted file
   local i
   mkdir -p "$1/docs/deep"

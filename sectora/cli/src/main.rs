@@ -510,6 +510,16 @@ fn execute(a: &App, cmd: Cmd) -> Result<Value> {
                 Some(new_password()?)
             };
             r.change_password(new.as_deref())?;
+            // Unattended plans for this vault keep working.
+            if let Some(n) = &new {
+                let here = vault.canonicalize()?;
+                for mut j in Job::all() {
+                    if Path::new(&j.vault).canonicalize().is_ok_and(|v| v == here) {
+                        j.remember_password(n)?;
+                        j.save()?;
+                    }
+                }
+            }
             json!({ "encrypted": r.encrypted() })
         }
         Cmd::Protect { vault, state } => {
