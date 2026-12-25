@@ -72,16 +72,18 @@ fn desktop(ok: bool, title: &str, body: &str) -> Result<()> {
         return run("notify-send", &["-a", "Sectora", "-i", icon, "--", title, body]).map(|_| ());
     }
     // A system job has no session: hand over to every logged-in user's bus.
-    for e in std::fs::read_dir("/run/user")?.flatten() {
+    let mut failed = None;
+    for e in std::fs::read_dir("/run/user").into_iter().flatten().flatten() {
         let uid = e.file_name().to_string_lossy().into_owned();
         let bus = e.path().join("bus");
         if uid == "0" || !bus.exists() {
             continue;
         }
         let addr = format!("DBUS_SESSION_BUS_ADDRESS=unix:path={}", bus.display());
-        let _ = run("setpriv", &["--reuid", &uid, "--clear-groups", "env", &addr, "notify-send", "-a", "Sectora", "-i", icon, "--", title, body]);
+        let r = run("setpriv", &["--reuid", &uid, "--clear-groups", "env", &addr, "notify-send", "-a", "Sectora", "-i", icon, "--", title, body]);
+        failed = failed.or(r.err());
     }
-    Ok(())
+    failed.map_or(Ok(()), Err)
 }
 
 fn mail(s: &Settings, title: &str, body: &str) -> Result<()> {

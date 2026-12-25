@@ -17,6 +17,9 @@ pub enum Method {
 
 pub fn wipe(target: &Path, m: Method, verify: bool, ctl: &Ctl) -> Result<()> {
     device::ensure_writable_target(target, None)?;
+    // Held until the end: blkdiscard needs -f to pass old signatures, which also skips its own check
+    // whether the drive is in use, for example as part of a btrfs, RAID or LVM volume.
+    let dev = Dev::open_exclusive(target)?;
     if m == Method::Discard {
         ctl.begin("Secure discard", 0);
         let t = target.to_string_lossy();
@@ -26,7 +29,6 @@ pub fn wipe(target: &Path, m: Method, verify: bool, ctl: &Ctl) -> Result<()> {
         }
         return Ok(());
     }
-    let dev = Dev::open_exclusive(target)?;
     let passes: &[Option<u8>] = match m {
         Method::Zero => &[Some(0)],
         Method::Random => &[None],

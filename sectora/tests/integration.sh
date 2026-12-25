@@ -20,6 +20,7 @@ die() { echo "  FAIL: $*"; exit 1; }
 S() { "$BIN" "$@"; }
 attach() { # FILE, sets L
   L=$(losetup -fP --show "$1"); LOOPS[$L]=1
+  [ $# -eq 1 ] || return 0
   # Some kernels are built without partition table support; partx adds the nodes then.
   [ -b "${L}p1" ] || partx -a "$L"
   for _ in $(seq 20); do [ -b "${L}p1" ] && break; sleep .1; done
@@ -181,6 +182,11 @@ X
     S protect "$W/g" off >/dev/null; ok "immutable vault survives rm, prunes normally"
   else echo "  skip: immutable flag ($(cat "$W/err"))"; fi
   truncate -s 20M "$W/w.img"; echo secret | dd of="$W/w.img" conv=notrunc status=none; S -y wipe "$W/w.img" --method dod --verify >/dev/null 2>&1; ! grep -q secret "$W/w.img" || die wipe; ok "wipe"
+  local A C; truncate -s 200M "$W/a.img" "$W/b.img"; attach "$W/a.img" none; A=$L; attach "$W/b.img" none; C=$L
+  mkfs.btrfs -qf -d raid0 -m raid1 "$A" "$C"; btrfs device scan "$A" "$C" >/dev/null 2>&1 || true; mkdir -p "$W/m"; mount "$A" "$W/m"; fill "$W/m"; sums "$W/m" > "$W/s1"
+  for i in zero discard; do ! S -y wipe "$C" --method $i >/dev/null 2>&1 || die "$i erased a drive in use"; done
+  umount "$W/m"; mount "$A" "$W/m"; sums "$W/m" | cmp -s - "$W/s1" || die "volume damaged"; umount "$W/m"
+  S -y wipe "$C" --method discard >/dev/null 2>&1 || die "discard"; [ -z "$(blkid -p "$C")" ] || die "discard left data"; detach "$A"; detach "$C"; ok "drives of a mounted volume cannot be erased"
   mkdir "$W/units"; export SECTORA_UNIT_DIR=$W/units SECTORA_BIN=$BIN; S init "$W/jv" >/dev/null
   J='{"name":"t1","what":{"kind":"files","paths":["'$PWD/core'"],"exclude":[],"one_file_system":false},"vault":"'$W/jv'","when":{"kind":"calendar","expr":"*-*-* 02:00:00"},"mode":"incremental","full_every":2,"retention":{"keep_last":2},"verify":true,"pre":"echo $SECTORA_JOB > '$W/pre'","post":"echo $SECTORA_STATUS > '$W/post'","replicate":"'$W/copy'"}'
   S job save "$J" >/dev/null; systemd-analyze verify "$W/units/sectora-t1.timer" 2>&1 | grep -i sectora && die "unit"; for i in 1 2 3 4; do S job run t1 >/dev/null 2>"$W/err" || die "$(cat "$W/err")"; done
