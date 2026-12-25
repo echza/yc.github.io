@@ -43,12 +43,12 @@ def scenario(full, name, total):
 
 
 class Mounted:
-    def __init__(self, img, ntfs):
-        self.img, self.ntfs = img, ntfs
+    def __init__(self, img, ntfs, opts="loop"):
+        self.img, self.ntfs, self.opts = img, ntfs, opts if opts == "loop" else "loop," + opts
 
     def __enter__(self):
         self.m = tempfile.mkdtemp(dir=work)
-        sh("ntfs-3g", "-o", "loop", self.img, self.m) if self.ntfs else sh("mount", "-o", "loop", self.img, self.m)
+        sh("ntfs-3g", "-o", self.opts, self.img, self.m) if self.ntfs else sh("mount", "-o", "loop", self.img, self.m)
         return self.m
 
     def __exit__(self, *_):
@@ -109,6 +109,17 @@ def ntfs_deleted(p):
     mkntfs(p)
     with Mounted(p, True) as m:
         fill(m)
+    with Mounted(p, True) as m:
+        delete_all(m)
+
+
+@scenario(1, 1, 1)
+def ntfs_compressed(p):
+    mkntfs(p, "-C")
+    with Mounted(p, True, "compression") as m:
+        fill(m)
+        used = sum(os.stat(os.path.join(m, q)).st_blocks * 512 for q in LAYOUT)
+        assert used < sum(map(len, LAYOUT.values())) * 0.95, "volume is not compressing"
     with Mounted(p, True) as m:
         delete_all(m)
 

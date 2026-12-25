@@ -2,6 +2,7 @@ use crate::model::{Ctrl, Extent, FoundFile, SPARSE};
 use crate::ranges::RangeSet;
 use anyhow::{Context, Result};
 use sha2::{Digest, Sha256};
+use std::cell::RefCell;
 use std::fs::File;
 use std::os::unix::fs::{FileExt, FileTypeExt};
 use std::path::{Path, PathBuf};
@@ -155,6 +156,9 @@ pub struct FileData<'a> {
     /// (logical start, extent)
     map: Vec<(u64, Extent)>,
     size: u64,
+    /// Compression unit, and the unit unpacked last.
+    unit: u64,
+    unpacked: RefCell<(u64, Vec<u8>)>,
 }
 
 impl<'a> FileData<'a> {
@@ -169,7 +173,32 @@ impl<'a> FileData<'a> {
             Some(d) => d.len() as u64,
             None => f.size.min(pos),
         };
-        FileData { src, inline: f.inline.as_deref(), map, size }
+        FileData { src, inline: f.inline.as_deref(), map, size, unit: f.unit, unpacked: RefCell::new((u64::MAX, Vec::new())) }
+    }
+}
+
+impl FileData<'_> {
+    /// Unpacks compression unit `n`. A unit with a hole at its end is
+    /// compressed, a full one is stored as it is.
+    fn unpack(&self, n: u64) -> Vec<u8> {
+        let (start, end) = (n * self.unit, (n + 1) * self.unit);
+        let mut raw = Vec::new();
+        for (at, e) in self.map[self.map.partition_point(|(s, e)| s + e.len <= start)..].iter() {
+            if *at >= end {
+                break;
+            }
+            let (from, to) = (start.max(*at), end.min(at + e.len));
+            if e.offset != SPARSE {
+                let old = raw.len();
+                raw.resize(old + (to - from) as usize, 0);
+                self.src.read_at(e.offset.saturating_add(from - at), &mut raw[old..]);
+            }
+        }
+        if !raw.is_empty() && (raw.len() as u64) < self.unit {
+            raw = crate::fs::ntfs::lznt1(&raw, self.unit as usize);
+        }
+        raw.resize(self.unit as usize, 0);
+        raw
     }
 }
 
@@ -188,6 +217,20 @@ impl Data for FileData<'_> {
             return want;
         }
         let mut done = 0;
+        if self.unit > 0 {
+            let mut last = self.unpacked.borrow_mut();
+            while done < want {
+                let pos = off + done as u64;
+                if last.0 != pos / self.unit {
+                    *last = (pos / self.unit, self.unpack(pos / self.unit));
+                }
+                let from = (pos % self.unit) as usize;
+                let n = (last.1.len() - from).min(want - done);
+                buf[done..done + n].copy_from_slice(&last.1[from..from + n]);
+                done += n;
+            }
+            return want;
+        }
         let mut i = self.map.partition_point(|(s, e)| s + e.len <= off);
         while done < want {
             let Some((start, e)) = self.map.get(i) else { break };

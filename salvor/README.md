@@ -15,6 +15,7 @@ preview and an honest estimate of what is still intact.
 | **Quick scan** | Deleted files from NTFS, FAT12/16/32, exFAT and ext2/3/4 metadata, with name, folder and date. ext4 files are restored through the journal. |
 | **Deep scan** | Reads every sector: files by signature, plus folders and file records left behind by a format or a lost partition. |
 | **Formatted disks** | Old MFT records, FAT/exFAT folders, ext inodes and backup boot sectors are found again and used, even after changing the file system type. |
+| **NTFS compression** | Compressed files are unpacked for checking, preview and saving. |
 | **File formats** | About 60 parsers (pictures and camera RAW, video, audio, office, archives, databases, programs, fonts). Each follows the format's structure to the real end of the file. |
 | **Own signatures** | `~/.config/salvor/signatures.sig`, in `photorec.sig` syntax with optional `footer=` and `max=`. |
 | **Recovery chance** | Based on checking the content and whether the space was reused, with the reason shown. |
@@ -47,8 +48,8 @@ salvor-cli list sdb.salvor --name holiday --min-chance medium
 salvor-cli recover sdb.salvor /mnt/other/found --only pictures,videos
 ```
 
-An interrupted scan saved with `--session` continues with `--resume`
-(from the application; the command line saves only when a scan ends).
+Ctrl+C stops a scan and, with `--session`, saves it; the same command with
+`--resume` continues there.
 
 ## What it cannot do
 
@@ -57,7 +58,7 @@ An interrupted scan saved with `--session` continues with `--resume`
 * Put together fragmented files that have no metadata left. Their intact
   beginning is offered as a damaged file.
 * Read names from btrfs, XFS, APFS or HFS+. Files there are found by content only.
-* Decompress NTFS-compressed or decrypt encrypted files, unlock BitLocker or
+* Decrypt files encrypted by Windows (EFS), unlock BitLocker or
   LUKS (unlock first, then scan the opened device), or assemble RAID arrays.
 * Restore names of top-level folders after formatting over the same file system
   type: they were stored in the area the format rewrites.

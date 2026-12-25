@@ -77,7 +77,8 @@ pub struct Rec {
     /// (first VCN, runs)
     runs: Vec<(u64, Runs)>,
     size: u64,
-    compressed: bool,
+    /// Compression unit in clusters; 0 if not compressed.
+    unit: u64,
     encrypted: bool,
 }
 
@@ -121,6 +122,11 @@ fn parse_runs(mut b: &[u8]) -> Option<Runs> {
 }
 
 impl Rec {
+    /// Bytes to map: compressed files are stored in whole units.
+    fn stored(&self, cluster: u64) -> Option<u64> {
+        if self.unit == 0 { Some(self.size) } else { self.size.checked_next_multiple_of(self.unit * cluster) }
+    }
+
     /// `raw` is modified by applying the update sequence fixups.
     pub fn parse(raw: &mut [u8], no: Option<u64>) -> Option<Rec> {
         if raw.len() < 512 || &raw[..4] != b"FILE" {
@@ -181,7 +187,6 @@ impl Rec {
                 // Only the unnamed stream is the file's content.
                 0x80 if a[9] == 0 => {
                     let f = le16(a, 12);
-                    r.compressed |= f & 0xff != 0;
                     r.encrypted |= f & 0x4000 != 0;
                     if !nonres {
                         r.size = body.len() as u64;
@@ -190,6 +195,9 @@ impl Rec {
                         let vcn = le64(a, 16);
                         if vcn == 0 {
                             r.size = le64(a, 48);
+                            if f & 0xff != 0 && (1..=8).contains(&a[34]) {
+                                r.unit = 1 << a[34];
+                            }
                         }
                         if let Some(runs) = a.get(le16(a, 32) as usize..).and_then(parse_runs) {
                             r.runs.push((vcn, runs));
@@ -217,11 +225,12 @@ fn runs_to_extents(runs: &[(u64, Runs)], start: u64, cluster: u64, size: u64) ->
     Some(b.out)
 }
 
-/// Turns records into files. `place` maps a file's runs to extents.
+/// Turns records into files. `place` maps a file's runs to extents and tells
+/// the cluster size it used.
 fn build(
     mut recs: Vec<Rec>,
     origin: impl Fn(&Rec) -> Origin,
-    place: impl Fn(&Rec) -> Option<Vec<Extent>>,
+    place: impl Fn(&Rec) -> Option<(Vec<Extent>, u64)>,
 ) -> Vec<FoundFile> {
     // Fold extension records into their base record.
     let index: HashMap<u64, usize> = recs.iter().enumerate().filter(|(_, r)| r.base == 0).map(|(i, r)| (r.no, i)).collect();
@@ -231,10 +240,12 @@ fn build(
         }
         if let Some(&b) = index.get(&recs[i].base) {
             let (runs, name) = (std::mem::take(&mut recs[i].runs), std::mem::take(&mut recs[i].name));
-            let (size, rank, parent, pseq) = (recs[i].size, recs[i].name_rank, recs[i].parent, recs[i].parent_seq);
+            let (size, unit) = (recs[i].size, recs[i].unit);
+            let (rank, parent, pseq) = (recs[i].name_rank, recs[i].parent, recs[i].parent_seq);
             let base = &mut recs[b];
             if runs.iter().any(|r| r.0 == 0) {
                 base.size = size;
+                base.unit = unit;
             }
             base.runs.extend(runs);
             if rank > base.name_rank {
@@ -262,18 +273,17 @@ fn build(
             continue;
         }
         let inline = r.resident.take();
-        let extents = match (&inline, place(r)) {
-            (Some(_), _) => Vec::new(),
-            (None, Some(e)) if !e.is_empty() => e,
+        let (extents, cluster) = match (&inline, place(r)) {
+            (Some(_), _) => (Vec::new(), 0),
+            (None, Some(e)) if !e.0.is_empty() => e,
             _ => continue,
         };
         let mut f = FoundFile::new(r.name.clone(), dir, r.size, extents, origin(r));
         f.inline = inline;
         f.modified = r.mtime;
+        f.unit = r.unit * cluster;
         if r.encrypted {
             f.note = "Encrypted by Windows (EFS); content is unreadable without the key".into();
-        } else if r.compressed {
-            f.note = "NTFS-compressed; content is saved without being decompressed".into();
         }
         out.push(f);
     }
@@ -331,7 +341,7 @@ pub fn scan(src: &Source, g: &Geometry, ctrl: &Ctrl) -> FsScan {
     out.files = build(
         recs,
         |r| if r.in_use { Origin::Existing(FsKind::Ntfs) } else { Origin::Deleted(FsKind::Ntfs) },
-        |r| runs_to_extents(&r.runs, g.start, g.cluster, r.size),
+        |r| Some((runs_to_extents(&r.runs, g.start, g.cluster, r.stored(g.cluster)?)?, g.cluster)),
     );
     out
 }
@@ -416,16 +426,91 @@ pub fn resolve_lost(src: &Source, hits: &[u64], volumes: &[Volume], ctrl: &Ctrl)
     let Some(&first) = order.first() else { return Vec::new() };
     let mut files = build(recs, |_| Origin::Lost(FsKind::Ntfs), |r| {
         let (start, cl) = order.iter().copied().find(|&c| matches(r, c)).unwrap_or(first);
-        let e = runs_to_extents(&r.runs, start, cl, r.size)?;
-        e.iter().all(|e| e.offset == SPARSE || e.offset.saturating_add(e.len) <= src.size).then_some(e)
+        let e = runs_to_extents(&r.runs, start, cl, r.stored(cl)?)?;
+        e.iter().all(|e| e.offset == SPARSE || e.offset.saturating_add(e.len) <= src.size).then_some((e, cl))
     });
     files.dedup_by(|a, b| a.name == b.name && a.dir == b.dir && a.extents == b.extents && a.inline == b.inline);
     files
 }
 
+/// Decompresses one LZNT1 unit. Damaged input yields the part before the damage.
+pub fn lznt1(src: &[u8], size: usize) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::with_capacity(size);
+    let mut p = 0;
+    while p + 2 <= src.len() && out.len() < size {
+        let head = le16(src, p);
+        if head == 0 {
+            break;
+        }
+        let end = (p + 3 + (head & 0xfff) as usize).min(src.len());
+        let chunk = &src[p + 2..end];
+        p = end;
+        // Every chunk holds 4 KiB of output.
+        let start = out.len();
+        if head & 0x8000 == 0 {
+            out.extend(chunk);
+        } else {
+            let mut i = 0;
+            'chunk: while i < chunk.len() {
+                let flags = chunk[i];
+                i += 1;
+                for bit in 0..8 {
+                    if i >= chunk.len() || out.len() - start >= 4096 {
+                        break 'chunk;
+                    }
+                    if flags >> bit & 1 == 0 {
+                        out.push(chunk[i]);
+                        i += 1;
+                        continue;
+                    }
+                    let done = out.len() - start;
+                    if i + 2 > chunk.len() || done == 0 {
+                        return out;
+                    }
+                    let token = le16(chunk, i) as usize;
+                    i += 2;
+                    // The split between distance and length moves as the chunk fills.
+                    let len_bits = 12 - (usize::BITS - (done - 1).leading_zeros()).saturating_sub(4) as usize;
+                    let (dist, len) = ((token >> len_bits) + 1, (token & ((1 << len_bits) - 1)) + 3);
+                    if dist > done {
+                        return out;
+                    }
+                    for _ in 0..len.min(4096 - done) {
+                        out.push(out[out.len() - dist]);
+                    }
+                }
+            }
+        }
+        // Short chunks are padded, except for the last one.
+        if p + 2 <= src.len() && le16(src, p) != 0 {
+            out.resize(start + 4096, 0);
+        }
+    }
+    out.truncate(size);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lznt1_reference_vector() {
+        // Example from the MS-XCA specification.
+        let packed = [
+            0x38, 0xb0, 0x88, 0x46, 0x23, 0x20, 0x00, 0x20, 0x47, 0x20, 0x41, 0x00, 0x10, 0xa2, 0x47, 0x01, 0xa0, 0x45, 0x20,
+            0x44, 0x00, 0x08, 0x45, 0x01, 0x50, 0x79, 0x00, 0xc0, 0x45, 0x20, 0x05, 0x24, 0x13, 0x88, 0x05, 0xb4, 0x02, 0x4a,
+            0x44, 0xef, 0x03, 0x58, 0x02, 0x8c, 0x09, 0x16, 0x01, 0x48, 0x45, 0x00, 0xbe, 0x00, 0x9e, 0x00, 0x04, 0x01, 0x18,
+            0x90, 0x00,
+        ];
+        let plain = "F# F# G A A G F# E D D E F# F# E E F# F# G A A G F# E D D E F# E D D E E F# D E F# G F# D E F# G F# E D E A F# F# G A A G F# E D D E F# E D D\0";
+        assert_eq!(lznt1(&packed, 4096), plain.as_bytes());
+        for i in 0..packed.len() {
+            let mut b = packed;
+            b[i] ^= 0x55;
+            lznt1(&b, 4096);
+        }
+    }
 
     #[test]
     fn run_list() {

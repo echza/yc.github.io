@@ -8,6 +8,7 @@ use salvor_core::util::{format_time, human_size, human_time};
 use salvor_core::{custom, device, image, partition, session};
 use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::Instant;
 
 /// Recover deleted and formatted files. Sources are only ever read.
@@ -155,7 +156,7 @@ fn status(text: &str) {
 fn main() -> Result<()> {
     // Behave like other tools when piped into `head`.
     // SAFETY: called before any thread exists.
-    unsafe { libc_signal() };
+    unsafe { signal(SIGPIPE, SIG_DFL) };
     match Args::parse().cmd {
         Cmd::Devices => devices(),
         Cmd::Scan { source, quick, partition, existing, no_partial, only, step, signatures, session, resume, output } => {
@@ -184,9 +185,18 @@ fn main() -> Result<()> {
             }
             let r = run_scan(&src, &o, prev)?;
             summary(&r);
+            if !r.finished {
+                println!("Stopped after {} of {}", human_size(r.position - o.start), human_size(o.len));
+            }
             if let Some(p) = &session {
                 session::save(p, &src, &r)?;
                 println!("Session saved to {}", p.display());
+                if !r.finished {
+                    println!("Continue with: --session {} --resume", p.display());
+                }
+            }
+            if ctrl().is_cancelled() {
+                return Ok(());
             }
             if let Some(out) = output {
                 let files: Vec<_> = r.files.iter().filter(|f| f.chance > Chance::Lost).collect();
@@ -213,22 +223,43 @@ fn main() -> Result<()> {
         }
         Cmd::Image { source, output } => {
             let src = open(&source)?;
-            let r = image::create(&src, &output, &Ctrl::default(), &mut |d, t, b| {
+            let r = image::create(&src, &output, ctrl(), &mut |d, t, b| {
                 status(&format!("{} of {}, unreadable {}", human_size(d), human_size(t), human_size(b)))
             })?;
             status("");
+            if !r.finished {
+                bail!("stopped; the image is incomplete");
+            }
             println!("Copied {}, unreadable {}", human_size(r.copied), human_size(r.bad.total()));
             Ok(())
         }
     }
 }
 
-unsafe fn libc_signal() {
-    extern "C" {
-        fn signal(sig: i32, handler: usize) -> usize;
+const SIGINT: i32 = 2;
+const SIGPIPE: i32 = 13;
+const SIG_DFL: usize = 0;
+
+extern "C" {
+    fn signal(sig: i32, handler: usize) -> usize;
+}
+
+static CTRL: OnceLock<Ctrl> = OnceLock::new();
+
+extern "C" fn interrupted(_: i32) {
+    // Only an atomic store and `signal`, both allowed in a handler.
+    if let Some(c) = CTRL.get() {
+        c.cancel();
     }
-    // SIGPIPE = 13, SIG_DFL = 0
-    unsafe { signal(13, 0) };
+    // A second Ctrl+C ends the program at once.
+    unsafe { signal(SIGINT, SIG_DFL) };
+}
+
+/// Control for the running operation; Ctrl+C stops it in an orderly way.
+fn ctrl() -> &'static Ctrl {
+    let c = CTRL.get_or_init(Ctrl::default);
+    unsafe { signal(SIGINT, interrupted as extern "C" fn(i32) as usize) };
+    c
 }
 
 fn devices() -> Result<()> {
@@ -252,7 +283,7 @@ fn devices() -> Result<()> {
 fn run_scan(src: &Source, o: &Options, prev: Option<ScanResult>) -> Result<ScanResult> {
     let start = Instant::now();
     let (mut phase, mut found) = ("", 0);
-    let r = scan::run(src, o, &Ctrl::default(), prev, &mut |e| match e {
+    let r = scan::run(src, o, ctrl(), prev, &mut |e| match e {
         Event::Phase(p) => phase = p.label(),
         Event::Found(f) => found += f.len(),
         Event::Progress { done, total, bad } => status(&format!(
@@ -298,7 +329,7 @@ fn print_files(files: &[&FoundFile]) {
 }
 
 fn save(src: &Source, files: &[&FoundFile], out: &Path, opts: &RecoverOptions) -> Result<()> {
-    let r = recover(src, files, out, opts, &Ctrl::default(), &mut |n, b| {
+    let r = recover(src, files, out, opts, ctrl(), &mut |n, b| {
         status(&format!("{n} of {} files, {}", files.len(), human_size(b)))
     })?;
     status("");
@@ -310,6 +341,9 @@ fn save(src: &Source, files: &[&FoundFile], out: &Path, opts: &RecoverOptions) -
         r.failed.len(),
         r.report_path.display()
     );
+    if r.cancelled {
+        println!("Stopped before all files were saved");
+    }
     r.failed.iter().for_each(|(p, e)| eprintln!("failed: {}: {e}", p.escape_debug()));
     Ok(())
 }

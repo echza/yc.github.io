@@ -138,6 +138,9 @@ pub struct FoundFile {
     /// Content stored inside the metadata itself (small NTFS files).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inline: Option<Vec<u8>>,
+    /// NTFS compression unit in bytes; 0 for ordinary files.
+    #[serde(default)]
+    pub unit: u64,
     /// Unix seconds.
     pub modified: Option<i64>,
     pub origin: Origin,
@@ -158,6 +161,7 @@ impl FoundFile {
             size,
             extents,
             inline: None,
+            unit: 0,
             modified: None,
             origin,
             chance: Chance::Medium,

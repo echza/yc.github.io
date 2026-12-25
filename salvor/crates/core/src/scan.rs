@@ -400,7 +400,7 @@ fn rebuild(src: &Source, volumes: &[Fs], hits: &Hits, mut handled: RangeSet, kno
 /// Rates a file by looking at what is really stored in its place now.
 fn assess(src: &Source, f: &mut FoundFile, alloc: &RangeSet, ctrl: &Ctrl) {
     if !f.note.is_empty() && !fs::is_existing(f) {
-        // Recycle bin entries are intact; compressed or encrypted ones cannot be judged.
+        // Recycle bin entries are intact; encrypted files cannot be judged.
         if f.chance != Chance::High {
             f.chance = Chance::Low;
         }
