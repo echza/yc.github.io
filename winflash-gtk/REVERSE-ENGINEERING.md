@@ -94,6 +94,8 @@ selects the layout. Regions are `u32 address, u32 length`, with the ROM ending a
    block if it is unchanged (`4037F6`).
 4. Erase, write boot block, write the rest upwards, EC, ME, verify (`403C4B`,
    `403F2E`, `404621`). Up to five attempts.
+   The UEFI variable store is normally *not verified* but also not *preserved*, so
+   BIOS settings and boot entries are probably reset by an update (?).
 5. `FLSH(2)` if extended, `FLSH(1)`, `ECSR(2)` if bit 0 was set; copy the file to
    `EFI\ASUS\<model>.BIN` on the EFI partition; restart.
 
@@ -103,5 +105,9 @@ selects the layout. Regions are `u32 address, u32 length`, with the ROM ending a
 - Kernel module and `--hardware` checks: QEMU with Ubuntu's 6.8 kernel, an SSDT
   imitating the WMI device, and a ROM dump in pflash. Erase and write calls were
   not exercised there.
-- Not checked: any real ASUS computer or BIOS file; negotiating a `_BS_` container
+- Capsule and extended table: the ASUS file `K56CMAS.209`. Its boot block address
+  matches a UEFI firmware volume, its "not verified" list covers the UEFI variable
+  store, and a complete simulated update with it succeeds.
+- Not checked: any real ASUS computer; the legacy tables and `_BS_` container
+  against real files; negotiating a `_BS_` container
   with firmware; the EC and ME paths.

@@ -359,6 +359,34 @@ mod tests {
         assert!(!i.no_table);
     }
 
+    /// The metadata table of a real file, K56CMAS.209, at its real offset.
+    #[test]
+    fn real_k56cm_table() {
+        const LEN: usize = 0x600000;
+        let mut d = vec![0xff; LEN];
+        let p = 0x5c3c94;
+        d[p..p + 0xc0].fill(0);
+        d[p..p + 0x12].copy_from_slice(b"BIOSINFO\x20\0\x50\0\x60\0\xa0\0\xb0\0");
+        let words = [
+            0xfff6_4000u32, 0x9c000, // boot block
+            1, 0xffa3_0000, 0x10000,
+            3, 0xffa1_0000, 0x20000, 0xffa4_0000, 0x10000, 0xffa0_0000, 0x10000,
+        ];
+        for (i, w) in words.iter().enumerate() {
+            d[p + 0x20 + i * 4..p + 0x24 + i * 4].copy_from_slice(&w.to_le_bytes());
+        }
+        d[p + 0x50..p + 0x53].copy_from_slice(b"209");
+        d[p + 0x60..p + 0x6a].copy_from_slice(b"11/19/2012");
+        d[p + 0xb0..p + 0xb5].copy_from_slice(b"K56CM");
+
+        let i = parse(&d, true).unwrap();
+        assert_eq!((i.model.as_str(), i.version.as_str(), i.date.as_str()), ("K56CM", "209", "11/19/2012"));
+        assert!(i.needs_capsule);
+        assert_eq!(i.boot_block.range(LEN), Some(0x564000..LEN));
+        assert_eq!(i.preserve[0].range(LEN), Some(0x30000..0x40000));
+        assert_eq!(i.verify_ignore.len(), 3);
+    }
+
     fn container_fixture() -> (Vec<u8>, Vec<u8>) {
         let size = 0x100000usize;
         let mut img = vec![0u8; size];
