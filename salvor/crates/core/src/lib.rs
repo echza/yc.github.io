@@ -14,6 +14,7 @@ pub mod device;
 pub mod formats;
 pub mod fs;
 pub mod image;
+pub mod mend;
 pub mod model;
 pub mod partition;
 pub mod ranges;

@@ -1349,6 +1349,7 @@ fn rtf(c: &Cur) -> Option<Carved> {
                 match x {
                     b'\\' => esc = true,
                     b'{' => depth += 1,
+                    b'}' if depth == 0 => return (0, true),
                     b'}' => {
                         depth -= 1;
                         if depth == 0 {

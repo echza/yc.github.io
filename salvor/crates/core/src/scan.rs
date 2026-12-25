@@ -3,6 +3,7 @@ use crate::cur::Cur;
 use crate::custom::Signature;
 use crate::formats::{check, header_matches, Check, LOOKAHEAD};
 use crate::fs::{self, Fs, Loose, Volume};
+use crate::mend::Mender;
 use crate::model::*;
 use crate::partition;
 use crate::ranges::RangeSet;
@@ -10,6 +11,9 @@ use crate::source::{Data, FileData, Source, Window};
 use anyhow::{ensure, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Mode {
@@ -85,6 +89,7 @@ pub enum Phase {
     Sweep,
     Rebuild,
     Check,
+    Mend,
 }
 
 impl Phase {
@@ -94,6 +99,7 @@ impl Phase {
             Phase::Sweep => "Searching every sector",
             Phase::Rebuild => "Rebuilding lost folders",
             Phase::Check => "Checking file contents",
+            Phase::Mend => "Rejoining fragmented files",
         }
     }
 }
@@ -139,6 +145,8 @@ pub fn run(src: &Source, opts: &Options, ctrl: &Ctrl, resume: Option<ScanResult>
     for f in named.iter().filter(|f| fs::is_existing(f)) {
         existing.extend(f.first_offset());
     }
+    // Damaged finds are shown if wanted and large enough to be of use.
+    let presentable = |f: &FoundFile| f.chance >= Chance::Medium || opts.keep_partial && f.size >= 4096;
     let wanted = |f: &FoundFile| {
         (opts.include_existing || !fs::is_existing(f)) && opts.categories.contains(&f.category)
     };
@@ -157,7 +165,7 @@ pub fn run(src: &Source, opts: &Options, ctrl: &Ctrl, resume: Option<ScanResult>
     if let Some(r) = resume {
         (position, carved, hits) = (r.position.clamp(opts.start, end), r.carved, r.hits);
         number(&mut carved);
-        emit(Event::Found(carved.clone()));
+        emit(Event::Found(carved.iter().filter(|f| presentable(f)).cloned().collect()));
     }
     let mut lost = Vec::new();
     let mut known: Vec<Volume> = volumes.iter().map(Fs::volume).collect();
@@ -169,7 +177,9 @@ pub fn run(src: &Source, opts: &Options, ctrl: &Ctrl, resume: Option<ScanResult>
             if let Some(f) = &mut f {
                 number(std::slice::from_mut(f));
                 carved.push(f.clone());
-                emit(Event::Found(vec![f.clone()]));
+                if presentable(f) {
+                    emit(Event::Found(vec![f.clone()]));
+                }
             } else {
                 emit(Event::Progress { done: pos - opts.start, total: end - opts.start, bad: src.bad_bytes() });
             }
@@ -192,7 +202,15 @@ pub fn run(src: &Source, opts: &Options, ctrl: &Ctrl, resume: Option<ScanResult>
             emit(Event::Progress { done: i as u64, total, bad: src.bad_bytes() });
         }
     }
-    let files = deduplicate(files, &carved, &existing);
+    let mut whole = carved.clone();
+    if opts.mode == Mode::Deep && !ctrl.is_cancelled() {
+        emit(Event::Phase(Phase::Mend));
+        rejoin(src, &mut files, &mut whole, &alloc, &known, ctrl, &mut |done, total| {
+            emit(Event::Progress { done, total, bad: src.bad_bytes() })
+        });
+    }
+    whole.retain(presentable);
+    let files = deduplicate(files, &whole, &existing);
     let finished = !ctrl.is_cancelled() && (opts.mode == Mode::Quick || position >= end);
     Ok(ScanResult {
         options: opts.clone(),
@@ -301,7 +319,8 @@ fn sweep(
                     if c.complete {
                         carve_from = p + c.size;
                     }
-                    if c.complete || opts.keep_partial && c.size >= 4096 {
+                    // Short beginnings are kept for the attempt to find the rest.
+                    if c.complete || opts.keep_partial && c.size >= 4096 || crate::mend::supports(&c.ext) {
                         out(Some(carved_file(p, c)), p);
                     }
                 }
@@ -331,7 +350,7 @@ fn carved_file(pos: u64, c: crate::formats::Carved) -> FoundFile {
         f.note = "Structure is complete; the original name is unknown".into();
     } else {
         f.chance = Chance::Low;
-        f.note = "Damaged or fragmented; only the readable beginning is recovered".into();
+        f.note = DAMAGED.into();
     }
     f
 }
@@ -428,6 +447,113 @@ fn assess(src: &Source, f: &mut FoundFile, alloc: &RangeSet, ctrl: &Ctrl) {
     }
 }
 
+const DAMAGED: &str = "Damaged or fragmented; only the readable beginning is recovered";
+const FRAGMENTED: &str = "Partly overwritten or fragmented";
+
+/// Puts fragmented files together again whose block lists are gone: carved
+/// ones, and FAT files, of which only the first cluster is recorded.
+fn rejoin(
+    src: &Source,
+    named: &mut [FoundFile],
+    carved: &mut [FoundFile],
+    alloc: &RangeSet,
+    volumes: &[Volume],
+    ctrl: &Ctrl,
+    progress: &mut dyn FnMut(u64, u64),
+) {
+    // The markers of a JPEG may look right although its middle belongs to
+    // another one. Decoding tells, and is spread over all processors.
+    {
+        let doubtful: Vec<&mut FoundFile> = named
+            .iter_mut()
+            .filter(|f| matches!(f.origin, Origin::Deleted(k) | Origin::Lost(k) if matches!(k, FsKind::Fat | FsKind::ExFat)))
+            .chain(carved.iter_mut())
+            .filter(|f| f.chance == Chance::High && matches!(f.ext.as_str(), "jpg" | "jpeg"))
+            .collect();
+        let total = doubtful.len();
+        let queue = Mutex::new(doubtful.into_iter());
+        let done = AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            let work = || loop {
+                let Some(f) = queue.lock().unwrap().next().filter(|_| !ctrl.should_stop()) else { return };
+                let bad = fs::guarded(|| crate::mend::decodes(&FileData::new(src, f)) == Some(false));
+                if bad && !ctrl.is_cancelled() {
+                    f.chance = Chance::Low;
+                    f.note = if f.origin == Origin::Carved { DAMAGED } else { FRAGMENTED }.into();
+                }
+                done.fetch_add(1, Relaxed);
+            };
+            let n = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
+            let threads: Vec<_> = (0..n).map(|_| s.spawn(work)).collect();
+            while threads.iter().any(|t| !t.is_finished()) {
+                progress(done.load(Relaxed) as u64, total as u64);
+                std::thread::sleep(Duration::from_millis(if total < 20 { 2 } else { 50 }));
+            }
+        });
+    }
+    let mut taken = alloc.clone();
+    for f in named.iter().filter(|f| !fs::is_existing(f)).chain(carved.iter()).filter(|f| f.chance == Chance::High) {
+        f.extents.iter().filter(|e| e.offset != SPARSE).for_each(|e| taken.push(e.offset, e.len));
+    }
+    taken.normalize();
+    let mut mender = Mender { src, taken, ctrl, limit: Duration::from_secs(6) };
+    let guesses = |f: &FoundFile| match f.origin {
+        Origin::Carved => f.chance < Chance::High,
+        Origin::Deleted(k) | Origin::Lost(k) => matches!(k, FsKind::Fat | FsKind::ExFat) && f.note == FRAGMENTED,
+        _ => false,
+    };
+    let todo: Vec<&mut FoundFile> =
+        named.iter_mut().chain(carved).filter(|f| guesses(f) && crate::mend::supports(&f.ext)).collect();
+    let total = todo.len() as u64;
+    // Thousands of hopeless cases must not hold up the result for hours.
+    let until = Instant::now() + Duration::from_secs(600);
+    for (i, f) in todo.into_iter().enumerate() {
+        progress(i as u64, total);
+        if ctrl.should_stop() || Instant::now() > until {
+            return;
+        }
+        let Some(start) = f.first_offset().filter(|&s| !mender.taken.contains(s)) else { continue };
+        let inside = |v: &&Volume| v.start <= start && start - v.start < v.size && v.cluster >= 512;
+        let cluster = volumes.iter().filter(inside).map(|v| v.cluster).min().unwrap_or(4096);
+        let Some(mut ex) = fs::guarded(|| mender.mend(start, &f.ext, cluster)) else { continue };
+        let size: u64 = ex.iter().map(|e| e.len).sum();
+        if f.origin != Origin::Carved {
+            // The recorded size wins; some programs append data of their own.
+            if size > f.size || f.size - size > 1 << 20 {
+                continue;
+            }
+            if let Some(l) = ex.last_mut() {
+                l.len += f.size - size;
+            }
+        } else {
+            f.size = size;
+            let whole = FoundFile { extents: ex.clone(), ..f.clone() };
+            let d = FileData::new(src, &whole);
+            let mut head = vec![0; 16];
+            d.read_at(0, &mut head);
+            // Office documents are recognised only when complete.
+            let ext = crate::formats::FORMATS.iter().filter(|x| x.matches(&head)).find_map(|x| x.identify(&Cur::new(&d)));
+            if let Some(r) = ext.filter(|r| r.complete && r.ext != f.ext) {
+                f.name = f.name.trim_end_matches(&f.ext).to_string() + &r.ext;
+                f.dir = format!("Found by content/{}", r.ext);
+                f.category = Category::of_ext(&r.ext);
+                f.ext = r.ext;
+            }
+        }
+        for e in &ex {
+            mender.taken.push(e.offset, e.len);
+        }
+        mender.taken.normalize();
+        // Checksums prove a join; for JPEG the evidence is strong but statistical.
+        (f.chance, f.note) = if matches!(f.ext.as_str(), "jpg" | "jpeg") {
+            (Chance::Medium, "Was fragmented; its pieces were rejoined. Look at the picture to be sure".into())
+        } else {
+            (Chance::High, "Was fragmented; its pieces were found and rejoined".into())
+        };
+        f.extents = ex;
+    }
+}
+
 fn judge(src: &Source, f: &FoundFile, alloc: &RangeSet, ctrl: &Ctrl) -> (Chance, &'static str) {
     if fs::is_existing(f) {
         return (Chance::High, "Not deleted");
@@ -466,7 +592,7 @@ fn judge(src: &Source, f: &FoundFile, alloc: &RangeSet, ctrl: &Ctrl) -> (Chance,
     };
     match verdict {
         Check::WrongContent => (Chance::Lost, "The content does not match the file type; it was overwritten"),
-        Check::Damaged => (Chance::Low, "Partly overwritten or fragmented"),
+        Check::Damaged => (Chance::Low, FRAGMENTED),
         _ if reused > 0 => (Chance::Low, "Part of its space is in use by other files"),
         Check::Intact => (Chance::High, "Content checked, structure is intact"),
         Check::Unknown => (Chance::Medium, "Space is free; content of this type cannot be checked"),

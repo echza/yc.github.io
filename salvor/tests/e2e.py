@@ -105,6 +105,39 @@ def raw_carving(p):
         f.write(rnd.randbytes(MB))
 
 
+SPLIT = [n for n, d in FILES.items() if (n.endswith((".png", ".zip", ".docx", ".odt")) or n == "photo exif.jpg") and len(d) > 8192]
+
+PICTURES = ["picture.png", "photo exif.jpg"]
+
+
+def split(rnd, blobs):
+    """Pictures in two to four pieces, ZIP based files in two, with other data between."""
+    out = bytearray(rnd.randbytes(8192))
+    pieces = []
+    for d in blobs:
+        d += bytes(-len(d) % 4096)
+        n = len(d) // 4096
+        most = 1 if d.startswith(b"PK") else 3
+        cuts = sorted(rnd.sample(range(1, n), min(n - 1, rnd.randint(1, most))))
+        pieces.append([d[a * 4096:b * 4096] for a, b in zip([0] + cuts, cuts + [n])])
+    # Round robin: every gap is filled by pieces of the other files and noise.
+    while any(pieces):
+        for q in pieces:
+            if q:
+                out += q.pop(0)
+                out += rnd.randbytes(4096 * rnd.randint(0, 5))
+                out += b"some text\n" * 410 + bytes(4096 - 4100 % 4096) if rnd.random() < 0.3 else b""
+        out += bytes(-len(out) % 4096)
+    return bytes(out)
+
+
+# Smaller than a cluster means whole.
+@scenario(0, 0, 1)
+def fragments(p):
+    with open(p, "wb") as f:
+        f.write(split(random.Random(3), [FILES[n] for n in SPLIT]))
+
+
 @scenario(1, 1, 1)
 def ntfs_deleted(p):
     mkntfs(p)
@@ -166,6 +199,25 @@ def fat16_deleted(p):
     env = fat_fill(p, "16")
     for path in LAYOUT:
         sh("mdel", "-i", p, "::" + path, env=env)
+
+
+@scenario(1, 1, 1)
+def fat16_fragmented(p):
+    """Pictures written into gaps, then everything is deleted: FAT forgets the pieces."""
+    env = dict(os.environ, LC_ALL="C.UTF-8", MTOOLS_SKIP_CHECK="1")
+    sh("mkfs.vfat", "-F", "16", p)
+    rnd = random.Random(9)
+    d = p + ".d"
+    os.makedirs(d)
+    for i in range(24):
+        open(f"{d}/gap{i:02}.bin", "wb").write(rnd.randbytes(rnd.randint(60_000, 400_000)))
+        sh("mcopy", "-i", p, f"{d}/gap{i:02}.bin", "::", env=env)
+    shutil.rmtree(d)
+    for i in range(0, 24, 2):
+        sh("mdel", "-i", p, f"::gap{i:02}.bin", env=env)
+    for n in PICTURES:
+        sh("mcopy", "-i", p, os.path.join(corpus, n), "::", env=env)
+    sh("mdel", "-i", p, *["::" + n for n in PICTURES], *[f"::gap{i:02}.bin" for i in range(1, 24, 2)], env=env)
 
 
 # After formatting over the same type, names of the top folders are gone with
@@ -357,6 +409,13 @@ def check(name):
     leaf = [q for q, d in LAYOUT.items() if any(os.path.basename(g) == os.path.basename(q) and h == SHA(d) for g, h in got.items())]
     missing = [os.path.basename(q) for q, d in LAYOUT.items() if SHA(d) not in have]
     n = len(LAYOUT)
+    if name == "fragments":
+        missing = [q for q in SPLIT if SHA(FILES[q]) not in have]
+        named, leaf, n = [], [], len(SPLIT)
+    if name == "fat16_fragmented":
+        good = [q for q in PICTURES if any(got.get(x) == SHA(FILES[q]) for x in (q, "_" + q[1:]))]
+        missing = [q for q in PICTURES if q not in good]
+        named, leaf, n = good, good, len(PICTURES)
     ok = all(k >= w * n for k, w in zip((len(named), len(leaf), n - len(missing)), need))
     wanted = {SHA(d) for d in LAYOUT.values()}
     extra = sum(h not in wanted for q, h in got.items() if not q.startswith(("old/", "salvor-report")))
