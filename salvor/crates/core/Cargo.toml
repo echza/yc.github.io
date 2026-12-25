@@ -1,0 +1,16 @@
+[package]
+name = "salvor-core"
+description = "Read-only file recovery engine: filesystem undelete and signature carving"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+libc = "0.2"
+memchr = "2"
+flate2 = "1"
+sha2 = "0.11"
+crc32fast = "1"

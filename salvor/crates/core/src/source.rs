@@ -1,0 +1,207 @@
+use crate::model::{Ctrl, Extent, FoundFile, SPARSE};
+use crate::ranges::RangeSet;
+use anyhow::{Context, Result};
+use sha2::{Digest, Sha256};
+use std::fs::File;
+use std::os::unix::fs::{FileExt, FileTypeExt};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+/// Random-access bytes. Short reads happen only at the end.
+pub trait Data {
+    fn len(&self) -> u64;
+    fn read_at(&self, off: u64, buf: &mut [u8]) -> usize;
+}
+
+/// A disk, partition or image file, opened read-only.
+///
+/// Unreadable sectors are returned as zeros and remembered, so a scan never
+/// aborts because of a bad spot on the media.
+pub struct Source {
+    file: File,
+    pub path: PathBuf,
+    pub size: u64,
+    pub is_device: bool,
+    bad: Mutex<RangeSet>,
+}
+
+const SECTOR: usize = 512;
+
+impl Source {
+    pub fn open(path: &Path) -> Result<Self> {
+        let file = File::open(path).with_context(|| format!("cannot open {}", path.display()))?;
+        Self::from_file(file, path)
+    }
+
+    /// Wraps an already opened descriptor (for example one handed out by UDisks).
+    pub fn from_file(file: File, path: &Path) -> Result<Self> {
+        let meta = file.metadata()?;
+        let is_device = meta.file_type().is_block_device();
+        let size = if is_device {
+            use std::io::{Seek, SeekFrom};
+            (&file).seek(SeekFrom::End(0))?
+        } else if meta.is_file() {
+            meta.len()
+        } else {
+            anyhow::bail!("{} is not a disk or an image file", path.display());
+        };
+        anyhow::ensure!(size > 0, "{} is empty or has no medium", path.display());
+        Ok(Source { file, path: path.to_path_buf(), size, is_device, bad: Mutex::default() })
+    }
+
+    pub fn bad_bytes(&self) -> u64 {
+        let mut b = self.bad.lock().unwrap();
+        b.normalize();
+        b.total()
+    }
+
+    pub fn add_bad(&self, off: u64, len: u64) {
+        self.bad.lock().unwrap().push(off, len);
+    }
+
+    /// One read attempt without error recovery.
+    pub fn read_raw(&self, off: u64, buf: &mut [u8]) -> std::io::Result<usize> {
+        let mut done = 0;
+        while done < buf.len() {
+            match self.file.read_at(&mut buf[done..], off + done as u64) {
+                Ok(0) => break,
+                Ok(n) => done += n,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(e) => return Err(e),
+            }
+        }
+        Ok(done)
+    }
+
+    /// Identifies the medium, so a saved session is not applied to another one.
+    pub fn fingerprint(&self) -> String {
+        let mut buf = vec![0; 1 << 20];
+        let mut h = Sha256::new();
+        for off in [0, self.size / 2, self.size.saturating_sub(1 << 20)] {
+            let n = self.read_at(off, &mut buf);
+            h.update(&buf[..n]);
+        }
+        crate::util::hex(&h.finalize())
+    }
+}
+
+impl Data for Source {
+    fn len(&self) -> u64 {
+        self.size
+    }
+
+    fn read_at(&self, off: u64, buf: &mut [u8]) -> usize {
+        if off >= self.size {
+            return 0;
+        }
+        let want = (buf.len() as u64).min(self.size - off) as usize;
+        let buf = &mut buf[..want];
+        if self.read_raw(off, buf).is_ok_and(|n| n == want) {
+            return want;
+        }
+        // Retry sector by sector, on sector boundaries.
+        let mut p = 0;
+        while p < want {
+            let step = (SECTOR - (off as usize + p) % SECTOR).min(want - p);
+            let part = &mut buf[p..p + step];
+            if !self.read_raw(off + p as u64, part).is_ok_and(|n| n == step) {
+                part.fill(0);
+                self.add_bad(off + p as u64, step as u64);
+            }
+            p += step;
+        }
+        want
+    }
+}
+
+/// A slice of the source that stops yielding data once the scan is cancelled.
+pub struct Window<'a> {
+    pub src: &'a Source,
+    pub start: u64,
+    pub len: u64,
+    pub ctrl: Option<&'a Ctrl>,
+}
+
+impl Data for Window<'_> {
+    fn len(&self) -> u64 {
+        self.len
+    }
+    fn read_at(&self, off: u64, buf: &mut [u8]) -> usize {
+        if off >= self.len || self.ctrl.is_some_and(|c| c.is_cancelled()) {
+            return 0;
+        }
+        let n = (buf.len() as u64).min(self.len - off) as usize;
+        self.src.read_at(self.start + off, &mut buf[..n])
+    }
+}
+
+/// Presents a found file's extents as contiguous bytes.
+pub struct FileData<'a> {
+    src: &'a Source,
+    inline: Option<&'a [u8]>,
+    /// (logical start, extent)
+    map: Vec<(u64, Extent)>,
+    size: u64,
+}
+
+impl<'a> FileData<'a> {
+    pub fn new(src: &'a Source, f: &'a FoundFile) -> Self {
+        let mut map = Vec::with_capacity(f.extents.len());
+        let mut pos = 0u64;
+        for e in &f.extents {
+            map.push((pos, *e));
+            pos = pos.saturating_add(e.len);
+        }
+        let size = match &f.inline {
+            Some(d) => d.len() as u64,
+            None => f.size.min(pos),
+        };
+        FileData { src, inline: f.inline.as_deref(), map, size }
+    }
+}
+
+impl Data for FileData<'_> {
+    fn len(&self) -> u64 {
+        self.size
+    }
+
+    fn read_at(&self, off: u64, buf: &mut [u8]) -> usize {
+        if off >= self.size {
+            return 0;
+        }
+        let want = (buf.len() as u64).min(self.size - off) as usize;
+        if let Some(d) = self.inline {
+            buf[..want].copy_from_slice(&d[off as usize..off as usize + want]);
+            return want;
+        }
+        let mut done = 0;
+        let mut i = self.map.partition_point(|(s, e)| s + e.len <= off);
+        while done < want {
+            let Some((start, e)) = self.map.get(i) else { break };
+            let inner = off + done as u64 - start;
+            let n = ((e.len - inner) as usize).min(want - done);
+            let part = &mut buf[done..done + n];
+            if e.offset == SPARSE {
+                part.fill(0);
+            } else {
+                let got = self.src.read_at(e.offset.saturating_add(inner), part);
+                part[got..].fill(0);
+            }
+            done += n;
+            i += 1;
+        }
+        done
+    }
+}
+
+impl Data for Vec<u8> {
+    fn len(&self) -> u64 {
+        Vec::len(self) as u64
+    }
+    fn read_at(&self, off: u64, buf: &mut [u8]) -> usize {
+        let off = off.min(Vec::len(self) as u64) as usize;
+        let n = buf.len().min(Vec::len(self) - off);
+        buf[..n].copy_from_slice(&self[off..off + n]);
+        n
+    }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "salvor-cli"
+description = "Command line front end of the Salvor recovery engine"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "salvor-cli"
+path = "src/main.rs"
+
+[dependencies]
+salvor-core.workspace = true
+anyhow.workspace = true
+clap = { version = "4", features = ["derive"] }

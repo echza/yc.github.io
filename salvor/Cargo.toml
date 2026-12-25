@@ -1,0 +1,20 @@
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/cli", "crates/gtk"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+
+[workspace.dependencies]
+salvor-core = { path = "crates/core" }
+anyhow = "1"
+
+[profile.release]
+lto = "thin"
+strip = "debuginfo"
+
+# Parsers and hashing are painfully slow unoptimised, and tests read whole images.
+[profile.dev]
+opt-level = 1
