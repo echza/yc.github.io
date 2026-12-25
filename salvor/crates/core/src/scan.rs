@@ -2,7 +2,7 @@ use crate::carve::Carver;
 use crate::cur::Cur;
 use crate::custom::Signature;
 use crate::formats::{check, header_matches, Check, LOOKAHEAD};
-use crate::fs::{self, Fs, Volume};
+use crate::fs::{self, Fs, Loose, Volume};
 use crate::model::*;
 use crate::partition;
 use crate::ranges::RangeSet;
@@ -58,8 +58,8 @@ pub struct Hits {
     #[serde(default)]
     fat_more: Vec<u64>,
     exfat: Vec<u64>,
-    #[serde(default)]
-    ext: Vec<u64>,
+    #[serde(default, flatten)]
+    loose: Loose,
     boot: Vec<u64>,
 }
 
@@ -117,7 +117,7 @@ pub fn run(src: &Source, opts: &Options, ctrl: &Ctrl, resume: Option<ScanResult>
     let mut alloc = RangeSet::default();
     let mut handled = RangeSet::default();
     for v in &volumes {
-        let mut s = v.scan(src, &[], ctrl);
+        let mut s = v.scan(src, &Loose::default(), ctrl);
         fs::restore_recycled_names(src, &mut s.files);
         merge(&mut alloc, s.allocated);
         merge(&mut handled, Some(s.handled));
@@ -280,7 +280,13 @@ fn sweep(
                 } else if fs::looks_like_boot(s) {
                     hits.boot.push(p);
                 } else if fs::ext::looks_like_dir(s) {
-                    hits.ext.push(p);
+                    hits.loose.ext.push(p);
+                } else if fs::xfs::looks_like_meta(s) {
+                    hits.loose.xfs.push(p);
+                } else if (p - opts.start) % 4096 == 0 && fs::btrfs::looks_like_leaf(b) {
+                    hits.loose.btrfs.push(p);
+                } else if fs::hfs::looks_like_leaf(b) {
+                    hits.loose.hfs.push(p);
                 } else if s.len() == 512 && fs::exfat::looks_like_dir(s) && !handled.contains(p) {
                     hits.exfat.push(p);
                 }
@@ -349,7 +355,7 @@ fn rebuild(src: &Source, volumes: &[Fs], hits: &Hits, mut handled: RangeSet, kno
         if dup || v.start.saturating_add(v.size) > src.size.saturating_add(1 << 20) || !g.verify(src) {
             continue;
         }
-        let mut s = g.scan(src, &hits.ext, &ctrl);
+        let mut s = g.scan(src, &hits.loose, &ctrl);
         if s.files.is_empty() {
             continue;
         }
@@ -361,10 +367,19 @@ fn rebuild(src: &Source, volumes: &[Fs], hits: &Hits, mut handled: RangeSet, kno
         merge(&mut handled, Some(s.handled));
         known.push(v);
     }
-    // Second look at current ext volumes, now with the folders found on the way.
-    if !hits.ext.is_empty() {
-        for g in volumes.iter().filter(|g| matches!(g, Fs::Ext(_))) {
-            out.extend(g.scan(src, &hits.ext, &ctrl).files);
+    // Second look at current volumes, now with the pieces found on the way.
+    for g in volumes {
+        let found = match g {
+            Fs::Ext(_) => &hits.loose.ext,
+            Fs::Xfs(_) => &hits.loose.xfs,
+            Fs::Btrfs(_) => &hits.loose.btrfs,
+            Fs::Hfs(_) => &hits.loose.hfs,
+            _ => continue,
+        };
+        if !found.is_empty() {
+            let mut files = g.scan(src, &hits.loose, &ctrl).files;
+            files.retain(|f| !fs::is_existing(f));
+            out.extend(files);
         }
     }
     handled.normalize();
@@ -464,7 +479,13 @@ fn deduplicate(named: Vec<FoundFile>, carved: &[FoundFile], existing: &HashSet<u
     let mut out: Vec<FoundFile> = Vec::with_capacity(named.len() + carved.len());
     let nameless = |f: &FoundFile| f.dir.contains("Unknown folder") || f.dir == "Name unknown";
     let rank = |f: &FoundFile| (!nameless(f), !matches!(f.origin, Origin::Lost(_)), f.chance);
+    // Files kept inside metadata, or starting with a hole, have no position to compare.
+    let mut unplaced = HashSet::new();
     for f in named {
+        let place = f.extents.iter().map(|e| e.offset).find(|&o| o != SPARSE);
+        if f.first_offset().is_none() && !unplaced.insert((f.full_path(), f.size, f.modified, place, f.inline.clone())) {
+            continue;
+        }
         if let Some(o) = f.first_offset() {
             match best.entry((o, f.size)) {
                 std::collections::hash_map::Entry::Occupied(e) => {

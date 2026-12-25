@@ -2,7 +2,8 @@
 """End-to-end check: real filesystems, real deletions, real formats.
 
 Every recovered file is compared with the original by SHA-256.
-Needs root (loop mounts), ntfs-3g, dosfstools, exfatprogs, mtools, e2fsprogs.
+Needs root (loop mounts), ntfs-3g, dosfstools, exfatprogs, mtools, e2fsprogs,
+xfsprogs, btrfs-progs, xorriso.
 
 Usage: e2e.py [--photorec] [scenario...]
 """
@@ -48,7 +49,7 @@ class Mounted:
 
     def __enter__(self):
         self.m = tempfile.mkdtemp(dir=work)
-        sh("ntfs-3g", "-o", self.opts, self.img, self.m) if self.ntfs else sh("mount", "-o", "loop", self.img, self.m)
+        sh("ntfs-3g", "-o", self.opts, self.img, self.m) if self.ntfs else sh("mount", "-o", self.opts, self.img, self.m)
         return self.m
 
     def __exit__(self, *_):
@@ -223,6 +224,91 @@ def ext4_reformatted(p):
     with Mounted(p, False) as m:
         fill(m)
     sh("mkfs.ext4", "-q", "-F", "-E", "nodiscard", p)
+
+
+def grow(p, mb):
+    os.truncate(p, mb * MB)
+
+
+@scenario(1, 1, 1)
+def xfs_deleted(p):
+    grow(p, 320)
+    sh("mkfs.xfs", "-q", "-f", p)
+    with Mounted(p, False) as m:
+        fill(m)
+    with Mounted(p, False) as m:
+        delete_all(m)
+        sh("sync", "-f", m)
+        for i in range(5):
+            open(f"{m}/new{i}", "w").close()
+
+
+# The new root folder replaces the old one, and the first inodes with it.
+@scenario(0, 0.9, 1)
+def xfs_reformatted(p):
+    grow(p, 320)
+    sh("mkfs.xfs", "-q", "-f", p)
+    with Mounted(p, False) as m:
+        fill(m)
+    sh("mkfs.xfs", "-q", "-f", "-K", p)
+
+
+def btrfs_fill(p, opts="loop"):
+    grow(p, 300)
+    sh("mkfs.btrfs", "-q", "-f", p)
+    with Mounted(p, False, opts) as m:
+        fill(m)
+
+
+@scenario(1, 1, 1)
+def btrfs_deleted(p):
+    btrfs_fill(p)
+    with Mounted(p, False) as m:
+        delete_all(m)
+
+
+@scenario(1, 1, 1)
+def btrfs_zstd(p):
+    btrfs_fill(p, "compress-force=zstd")
+    with Mounted(p, False) as m:
+        delete_all(m)
+
+
+@scenario(1, 1, 1)
+def btrfs_lzo(p):
+    btrfs_fill(p, "compress-force=lzo")
+    with Mounted(p, False) as m:
+        delete_all(m)
+
+
+@scenario(1, 1, 1)
+def btrfs_zlib(p):
+    btrfs_fill(p, "compress-force=zlib")
+    with Mounted(p, False) as m:
+        delete_all(m)
+
+
+@scenario(1, 1, 1)
+def btrfs_reformatted(p):
+    btrfs_fill(p)
+    sh("mkfs.btrfs", "-q", "-f", "-K", p)
+
+
+@scenario(1, 1, 1)
+def hfs_lost(p):
+    """A Mac volume no partition table points to."""
+    d, iso = p + ".d", p + ".iso"
+    for q, data in LAYOUT.items():
+        os.makedirs(os.path.dirname(os.path.join(d, q)), exist_ok=True)
+        open(os.path.join(d, q), "wb").write(data)
+    sh("xorriso", "-as", "mkisofs", "-hfsplus", "-o", iso, d)
+    raw = open(iso, "rb").read()
+    head = raw.index(b"H+\0\x04")
+    with open(p, "r+b") as f:
+        f.seek(10 * MB)
+        f.write(raw[head - 1024:])
+    shutil.rmtree(d)
+    os.remove(iso)
 
 
 @scenario(1, 1, 1)

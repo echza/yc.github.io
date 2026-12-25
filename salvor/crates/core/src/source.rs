@@ -1,4 +1,4 @@
-use crate::model::{Ctrl, Extent, FoundFile, SPARSE};
+use crate::model::{Codec, Ctrl, Extent, FoundFile, Piece, SPARSE};
 use crate::ranges::RangeSet;
 use anyhow::{Context, Result};
 use sha2::{Digest, Sha256};
@@ -156,8 +156,9 @@ pub struct FileData<'a> {
     /// (logical start, extent)
     map: Vec<(u64, Extent)>,
     size: u64,
-    /// Compression unit, and the unit unpacked last.
     unit: u64,
+    pieces: &'a [Piece],
+    /// Compression unit or extent unpacked last, by number or position.
     unpacked: RefCell<(u64, Vec<u8>)>,
 }
 
@@ -171,9 +172,11 @@ impl<'a> FileData<'a> {
         }
         let size = match &f.inline {
             Some(d) => d.len() as u64,
+            None if !f.pieces.is_empty() => f.size,
             None => f.size.min(pos),
         };
-        FileData { src, inline: f.inline.as_deref(), map, size, unit: f.unit, unpacked: RefCell::new((u64::MAX, Vec::new())) }
+        let unpacked = RefCell::new((u64::MAX, Vec::new()));
+        FileData { src, inline: f.inline.as_deref(), map, size, unit: f.unit, pieces: &f.pieces, unpacked }
     }
 }
 
@@ -200,6 +203,34 @@ impl FileData<'_> {
         raw.resize(self.unit as usize, 0);
         raw
     }
+
+    fn read_pieces(&self, off: u64, buf: &mut [u8]) {
+        buf.fill(0);
+        let end = off + buf.len() as u64;
+        let first = self.pieces.partition_point(|p| p.at + p.len <= off);
+        for p in self.pieces[first..].iter().take_while(|p| p.at < end) {
+            let (from, to) = (off.max(p.at), end.min(p.at + p.len));
+            let part = &mut buf[(from - off) as usize..(to - off) as usize];
+            let inner = p.skip + (from - p.at);
+            if p.offset == SPARSE {
+                continue;
+            }
+            if p.codec == Codec::None {
+                self.src.read_at(p.offset.saturating_add(inner), part);
+                continue;
+            }
+            let mut last = self.unpacked.borrow_mut();
+            if last.0 != p.offset {
+                let mut raw = vec![0; p.packed as usize];
+                self.src.read_at(p.offset, &mut raw);
+                *last = (p.offset, crate::fs::btrfs::unpack(p.codec, &raw, p.full as usize));
+            }
+            if let Some(data) = last.1.get(inner as usize..) {
+                let n = data.len().min(part.len());
+                part[..n].copy_from_slice(&data[..n]);
+            }
+        }
+    }
 }
 
 impl Data for FileData<'_> {
@@ -214,6 +245,10 @@ impl Data for FileData<'_> {
         let want = (buf.len() as u64).min(self.size - off) as usize;
         if let Some(d) = self.inline {
             buf[..want].copy_from_slice(&d[off as usize..off as usize + want]);
+            return want;
+        }
+        if !self.pieces.is_empty() {
+            self.read_pieces(off, &mut buf[..want]);
             return want;
         }
         let mut done = 0;

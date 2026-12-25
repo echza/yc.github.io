@@ -11,12 +11,36 @@ pub struct Extent {
     pub len: u64,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Codec {
+    None,
+    Zlib,
+    Lzo,
+    Zstd,
+}
+
+/// Part of a btrfs file: `len` bytes at `at` come from byte `skip` of an
+/// extent that is `packed` bytes long on disk and `full` bytes unpacked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Piece {
+    pub at: u64,
+    pub len: u64,
+    pub offset: u64,
+    pub packed: u64,
+    pub full: u64,
+    pub skip: u64,
+    pub codec: Codec,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum FsKind {
     Ntfs,
     Fat,
     ExFat,
     Ext,
+    Xfs,
+    Btrfs,
+    Hfs,
 }
 
 impl FsKind {
@@ -26,6 +50,9 @@ impl FsKind {
             FsKind::Fat => "FAT",
             FsKind::ExFat => "exFAT",
             FsKind::Ext => "ext2/3/4",
+            FsKind::Xfs => "XFS",
+            FsKind::Btrfs => "btrfs",
+            FsKind::Hfs => "HFS+",
         }
     }
 }
@@ -141,6 +168,10 @@ pub struct FoundFile {
     /// NTFS compression unit in bytes; 0 for ordinary files.
     #[serde(default)]
     pub unit: u64,
+    /// Set for files with compressed btrfs extents, sorted by `at`. `extents`
+    /// then only tells which space the file occupies.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pieces: Vec<Piece>,
     /// Unix seconds.
     pub modified: Option<i64>,
     pub origin: Origin,
@@ -162,6 +193,7 @@ impl FoundFile {
             extents,
             inline: None,
             unit: 0,
+            pieces: Vec::new(),
             modified: None,
             origin,
             chance: Chance::Medium,

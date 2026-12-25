@@ -2,14 +2,18 @@
 //! and report existing, deleted and formatted-over entries alike; the scan
 //! decides what to keep.
 
+pub mod btrfs;
 pub mod exfat;
 pub mod ext;
 pub mod fat;
+pub mod hfs;
 pub mod ntfs;
+pub mod xfs;
 
 use crate::model::{Ctrl, Extent, FoundFile, FsKind, Origin, SPARSE};
 use crate::ranges::RangeSet;
 use crate::source::{Data, FileData, Source};
+use crate::util::be32;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -38,6 +42,22 @@ pub enum Fs {
     Fat(fat::Geometry),
     ExFat(exfat::Geometry),
     Ext(ext::Super),
+    Xfs(xfs::Super),
+    Btrfs(btrfs::Super),
+    Hfs(hfs::Super),
+}
+
+/// Positions a sweep of the disk found to hold pieces of metadata.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Loose {
+    #[serde(default)]
+    pub ext: Vec<u64>,
+    #[serde(default)]
+    pub xfs: Vec<u64>,
+    #[serde(default)]
+    pub btrfs: Vec<u64>,
+    #[serde(default)]
+    pub hfs: Vec<u64>,
 }
 
 /// Recognises a filesystem at `start`.
@@ -51,11 +71,17 @@ pub fn probe(src: &Source, start: u64) -> Option<Fs> {
         .or_else(|| exfat::Geometry::parse(&b, start).map(Fs::ExFat))
         .or_else(|| fat::Geometry::parse(&b, start).map(Fs::Fat))
         .or_else(|| ext::Super::parse(&b[1024..], start + 1024).map(Fs::Ext))
+        .or_else(|| xfs::Super::parse(&b, start).map(Fs::Xfs))
+        .or_else(|| hfs::Super::parse(&b[1024..], start).map(Fs::Hfs))
+        .or_else(|| btrfs::Super::read(src, start + 0x10000).map(Fs::Btrfs))
 }
 
 /// Whether a sector could be a boot sector or superblock, primary or backup.
 pub fn looks_like_boot(b: &[u8]) -> bool {
     ext::looks_like_super(b)
+        || xfs::Super::parse(b, 0).is_some()
+        || btrfs::looks_like_super(b)
+        || hfs::Super::parse(b, 0).is_some()
         || b.len() >= 512
             && b[510..512] == [0x55, 0xaa]
             && (matches!(&b[3..11], b"NTFS    " | b"EXFAT   ")
@@ -70,6 +96,20 @@ pub fn from_boot_hit(src: &Source, pos: u64) -> Vec<Fs> {
     let mut out = Vec::new();
     if let Some(g) = ext::Super::parse(&b, pos) {
         out.push(Fs::Ext(g));
+    }
+    if let Some(g) = xfs::Super::parse(&b, pos) {
+        // The free space header next to each copy tells which group it is in.
+        let (mut agf, sector) = (vec![0; 512], g.sector);
+        src.read_at(pos + sector, &mut agf);
+        let at = if &agf[..4] == b"XAGF" { pos.checked_sub(be32(&agf, 8) as u64 * g.group_bytes()) } else { Some(pos) };
+        out.extend(at.map(|start| Fs::Xfs(g.moved(start))));
+    }
+    if btrfs::looks_like_super(&b) {
+        out.extend(btrfs::Super::read(src, pos).map(Fs::Btrfs));
+    }
+    // Primary copy 1 KiB after the start, spare copy 1 KiB before the end.
+    for s in [pos.checked_sub(1024), hfs::Super::parse(&b, 0).and_then(|g| (pos + 1024).checked_sub(g.volume().size))] {
+        out.extend(s.and_then(|s| hfs::Super::parse(&b, s)).map(Fs::Hfs));
     }
     // Backups: last sector for NTFS, sector 12 for exFAT, sector 6 for FAT32.
     if let Some(g) = ntfs::Geometry::parse(&b, pos) {
@@ -92,6 +132,9 @@ impl Fs {
             Fs::Fat(g) => g.volume(),
             Fs::ExFat(g) => g.volume(),
             Fs::Ext(g) => g.volume(),
+            Fs::Xfs(g) => g.volume(),
+            Fs::Btrfs(g) => g.volume(),
+            Fs::Hfs(g) => g.volume(),
         }
     }
 
@@ -102,16 +145,22 @@ impl Fs {
             Fs::Fat(g) => g.verify(src),
             Fs::ExFat(g) => g.verify(src),
             Fs::Ext(g) => g.verify(src),
+            Fs::Xfs(g) => g.verify(src),
+            Fs::Btrfs(g) => g.verify(src),
+            Fs::Hfs(g) => g.verify(src),
         }
     }
 
-    /// Reads all entries. `loose_dirs`: see [`ext::scan`].
-    pub fn scan(&self, src: &Source, loose_dirs: &[u64], ctrl: &Ctrl) -> FsScan {
+    /// Reads all entries. `loose` is empty before the sweep.
+    pub fn scan(&self, src: &Source, loose: &Loose, ctrl: &Ctrl) -> FsScan {
         guarded(|| match self {
             Fs::Ntfs(g) => ntfs::scan(src, g, ctrl),
             Fs::Fat(g) => fat::scan(src, g, ctrl),
             Fs::ExFat(g) => exfat::scan(src, g, ctrl),
-            Fs::Ext(g) => ext::scan(src, g, loose_dirs, ctrl),
+            Fs::Ext(g) => ext::scan(src, g, &loose.ext, ctrl),
+            Fs::Xfs(g) => xfs::scan(src, g, &loose.xfs, ctrl),
+            Fs::Btrfs(g) => btrfs::scan(src, g, &loose.btrfs, ctrl),
+            Fs::Hfs(g) => hfs::scan(src, g, &loose.hfs, ctrl),
         })
     }
 }
@@ -239,6 +288,34 @@ pub fn restore_recycled_names(src: &Source, files: &mut Vec<FoundFile>) {
         }
     }
     files.retain(|f| !(f.name.starts_with("$I") && in_trash(&f.dir)));
+}
+
+/// Some filesystems forget the size of a deleted file but not its clusters.
+/// Finds the end by the file's own structure or cuts the zeros after it.
+pub(crate) fn fit_size(src: &Source, f: &mut FoundFile, cluster: u64) {
+    let full = f.size;
+    let size = {
+        let d = FileData::new(src, f);
+        let c = crate::cur::Cur::new(&d);
+        let mut head = vec![0; 512];
+        d.read_at(0, &mut head);
+        let known = crate::formats::FORMATS
+            .iter()
+            .filter(|x| x.magic.len() > 1 && x.matches(&head))
+            .filter_map(|x| x.identify(&c))
+            .find(|r| r.complete && r.size + cluster > full);
+        let mut tail = vec![0; cluster.min(full) as usize];
+        let at = full - tail.len() as u64;
+        d.read_at(at, &mut tail);
+        known.map(|r| r.size).unwrap_or_else(|| at + tail.iter().rposition(|&b| b != 0).map_or(tail.len(), |i| i + 1) as u64)
+    };
+    f.size = size;
+    let mut left = size;
+    f.extents.retain_mut(|e| {
+        e.len = e.len.min(left);
+        left -= e.len;
+        e.len > 0
+    });
 }
 
 pub fn is_existing(f: &FoundFile) -> bool {
