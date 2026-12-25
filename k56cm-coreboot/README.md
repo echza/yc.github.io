@@ -21,7 +21,7 @@ code or data files are included. "(?)" marks an inference.
 Not found: any built-in RAM timing data (SPD), so soldered memory, if this board has
 any, needs `inteltool` output.
 
-`gpio.c` holds the 19 pins that the BIOS sets from its table at 0xfffa4e50. It
+`gpio.c` holds the 20 pins that the BIOS sets from its table at 0xfffa4e50. It
 omits every other pin, which in this format means "native", so it is for
 cross-checking `autoport` output and is not usable alone.
 
